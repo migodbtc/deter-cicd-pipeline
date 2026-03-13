@@ -1,0 +1,19 @@
+# environment
+.env
+.env.staging
+.env.prod
+
+# dependencies
+node_modules/
+vendor/
+
+# build artifacts
+public/build/
+
+# OS junk
+.DS_Store
+
+
+.docs/**
+
+secrets
