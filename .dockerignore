@@ -1,0 +1,37 @@
+
+# --- Dependency Directories ---
+app/web/vendor/
+app/web/node_modules/
+app/web/.pnpm-store/
+
+# --- Build Artifacts ---
+app/web/public/build/
+app/web/public/hot
+app/web/public/storage
+*.log
+*.cache
+
+# --- IDE/Editor Config Files ---
+*.iml
+.idea/
+.vscode/
+.prettier*
+.eslint*
+.editorconfig
+
+# --- Test Files ---
+app/web/tests/
+
+# --- Python Artifacts ---
+__pycache__/
+*.pyc
+*.pyo
+
+# --- Other ---
+.git/
+.gitignore
+**/.DS_Store
+
+# --- Unrelated Docker contexts ---
+docker/node/
+docker/python/

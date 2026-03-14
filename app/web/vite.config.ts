@@ -17,9 +17,7 @@ export default defineConfig({
             },
         }),
         tailwindcss(),
-        wayfinder({
-            formVariants: true,
-        }),
+        ...(process.env.WAYFINDER_COMMAND !== 'true' ? [wayfinder()] : []),
     ],
     esbuild: {
         jsx: 'automatic',

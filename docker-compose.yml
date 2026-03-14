@@ -1,0 +1,106 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: "mysql"
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -u${MYSQL_USER} -p${MYSQL_PASSWORD} -e 'SHOW DATABASES;'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "${DB_PORT}:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - app-network
+
+  redis:
+    image: redis:7.0
+    container_name: "redis"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${REDIS_PORT}:6379"
+    networks:
+      - app-network
+  app:
+    build:
+      context: .
+      dockerfile: docker/services/php/app.Dockerfile
+    container_name: web-app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/app_ready && php-fpm -t || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    env_file:
+      - ./.env
+    environment:
+      - APP_KEY=${APP_KEY}
+      - APP_URL=${APP_URL}
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_PASSWORD=${MYSQL_PASSWORD}
+      - DB_USERNAME=${MYSQL_USER}
+      - DB_DATABASE=${MYSQL_DATABASE}
+      - REDIS_HOST=redis
+      - REDIS_PORT=${REDIS_PORT}
+      - QUEUE_CONNECTION=redis
+      - CACHE_STORE=redis
+      - SESSION_DRIVER=redis
+    volumes:
+      - storage_data:/var/www/html/storage
+      - build_assets:/var/www/html/public/build
+      - node_modules:/var/www/html/node_modules
+      - composer_vendor:/var/www/html/vendor
+    working_dir: /var/www/html
+    networks:
+      - app-network
+
+  nginx:
+    image: nginx:1.29.5-alpine
+    container_name: "nginx"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    ports:
+      - "${NGINX_PORT}:80"
+    volumes:
+      - ./docker/services/nginx/default.conf:/etc/nginx/conf.d/default.conf
+      - build_assets:/var/www/html/public/build:ro
+    networks:
+      - app-network
+
+networks:
+  app-network:
+
+volumes:
+  db_data:
+    name: mysql_data
+  storage_data:
+    name: laravel_storage
+  build_assets:
+    name: laravel_build_assets
+  node_modules:
+    name: laravel_node_modules
+  composer_vendor:
+    name: laravel_composer_vendor
