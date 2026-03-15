@@ -13,7 +13,8 @@ public/build/
 # OS junk
 .DS_Store
 
-
+az
+.docs/
 .docs/**
 
 secrets
