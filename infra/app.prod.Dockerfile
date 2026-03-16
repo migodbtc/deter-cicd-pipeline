@@ -54,10 +54,10 @@ COPY --from=frontend-builder /var/www/html/public/build ./public/build
 # Copy Nginx and Supervisor configs
 COPY docker/services/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker/services/nginx/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-COPY docker/services/php/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/services/php/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
 
 # Set permissions
-RUN chmod +x /usr/local/bin/entrypoint.sh && \
+RUN chmod +x /usr/local/bin/entrypoint.prod.sh && \
     chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache && \
     chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
@@ -65,4 +65,4 @@ RUN chmod +x /usr/local/bin/entrypoint.sh && \
 EXPOSE 80
 
 # Define the entrypoint
-ENTRYPOINT ["entrypoint.sh"]
+ENTRYPOINT ["entrypoint.prod.sh"]
