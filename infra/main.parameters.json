@@ -1,0 +1,11 @@
+{
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "location": {
+            "value": "${AZURE_LOCATION}"
+        },
+        "mysqlRootPassword": {
+            "value": "${MYSQL_ROOT_PASSWORD}"
+        }
+    }
+}
