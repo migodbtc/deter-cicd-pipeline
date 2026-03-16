@@ -2,6 +2,10 @@
 
 param location string
 
+param mySQLUser string
+param mySQLDatabase string
+@secure()
+param mySQLPassword string
 @secure()
 param mysqlRootPassword string
 
@@ -29,6 +33,7 @@ resource appServicePlan 'Microsoft.Web/serverfarms@2023-12-01' = {
   properties: {
     reserved: true
   }
+  dependsOn: [redisCache]
 }
 
 resource redisCache 'Microsoft.Cache/redis@2023-08-01' = {
@@ -63,6 +68,15 @@ resource mysqlServer 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
     }
   }
   dependsOn: [mysqlDnsZoneVnetLink]
+}
+
+resource appDatabase 'Microsoft.DBforMySQL/flexibleServers/databases@2023-12-30' = {
+  parent: mysqlServer
+  name: mySQLDatabase
+  properties: {
+    charset: 'utf8mb4'
+    collation: 'utf8mb4_unicode_ci'
+  }
 }
 
 resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
@@ -239,6 +253,27 @@ resource workerVnetIntegration 'Microsoft.Web/sites/networkConfig@2023-12-01' = 
 
 // --- OUTPUTS ---
 
+// Configurations/Parameters
+output locationParam string = location
+
+// Services
+output containerRegistryId string = containerRegistry.id
+output appServicePlanName string = appServicePlan.name
+output redisCacheName string = redisCache.name
+output mysqlServerName string = mysqlServer.name
+
+// Networks
+output vnetId string = virtualNetwork.id
+output appSubnetId string = virtualNetwork.properties.subnets[0].id
+output mysqlSubnetId string = virtualNetwork.properties.subnets[1].id
+output dnsZoneName string = mysqlDnsZone.name
+
+// Integration (Network-Service)
+output vnetLinkId string = mysqlDnsZoneVnetLink.id
+output laravelVnetIntegrationStatus string = laravelVnetIntegration.properties.subnetResourceId
+output workerVnetIntegrationStatus string = workerVnetIntegration.properties.subnetResourceId
+
+// Final Outputs
 output acrLoginServer string = containerRegistry.properties.loginServer
 output acrName string = containerRegistry.name
 output laravelAppName string = laravelApp.name

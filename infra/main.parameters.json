@@ -4,8 +4,17 @@
         "location": {
             "value": "${AZURE_LOCATION}"
         },
+        "mySQLDatabase": {
+            "value": "${MYSQL_DATABASE}"
+        },
         "mysqlRootPassword": {
             "value": "${MYSQL_ROOT_PASSWORD}"
+        },
+        "mySQLUser": {
+            "value": "${MYSQL_USER}"
+        },
+        "mySQLPassword": {
+            "value": "${MYSQL_PASSWORD}"
         }
     }
 }

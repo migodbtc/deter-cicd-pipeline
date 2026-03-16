@@ -1,0 +1,68 @@
+# --- STAGE 1: COMPOSER/PHP-FPM ---
+FROM php:8.2-fpm AS composer-builder
+
+WORKDIR /var/www/html
+
+# Install dependencies
+RUN apt-get update && apt-get install -y \
+    git curl zip unzip libpng-dev libonig-dev libxml2-dev libzip-dev \
+    && docker-php-ext-install pdo pdo_mysql mbstring exif pcntl bcmath gd zip \
+    && pecl install redis && docker-php-ext-enable redis \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Copy composer binary
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+# Copy Laravel app
+COPY app/web ./
+
+# Install composer dependencies
+RUN composer install --no-dev --no-interaction --prefer-dist
+
+# --- STAGE 2: REACT/VITE ---
+FROM node:22.22-alpine AS frontend-builder
+
+WORKDIR /var/www/html
+
+# Install pnpm and dependencies
+RUN corepack enable && corepack prepare pnpm@latest --activate
+
+# Copy package manifests and source code
+COPY app/web/package.json app/web/pnpm-lock.yaml app/web/pnpm-workspace.yaml ./
+COPY app/web/vite.config.ts ./
+COPY app/web/resources ./resources
+
+# Install dependencies and build the frontend
+ENV WAYFINDER_COMMAND=true                  
+# skip wayfinder
+RUN pnpm install --frozen-lockfile
+RUN pnpm run build
+
+# --- STAGE 3: RUNTIME ---
+FROM php:8.2-fpm AS runtime
+
+WORKDIR /var/www/html
+
+# Install Nginx and Supervisor
+RUN apt-get update && apt-get install -y nginx supervisor \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Copy Laravel app and frontend build assets
+COPY --from=composer-builder /var/www/html ./
+COPY --from=frontend-builder /var/www/html/public/build ./public/build
+
+# Copy Nginx and Supervisor configs
+COPY docker/services/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY docker/services/nginx/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY docker/services/php/entrypoint.sh /usr/local/bin/entrypoint.sh
+
+# Set permissions
+RUN chmod +x /usr/local/bin/entrypoint.sh && \
+    chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache && \
+    chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
+
+# Expose port 80 for Azure App Service
+EXPOSE 80
+
+# Define the entrypoint
+ENTRYPOINT ["entrypoint.sh"]
