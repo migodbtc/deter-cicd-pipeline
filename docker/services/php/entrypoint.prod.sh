@@ -20,8 +20,5 @@ php artisan migrate --force
 echo "Creating readiness sentinel file..."
 touch /tmp/app_ready
 
-# Start PHP-FPM in the background
-php-fpm &
-
-# Start Nginx in the foreground
-nginx -g "daemon off;"
+# Start Supervisor, which will manage PHP-FPM and Nginx
+exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
