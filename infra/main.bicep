@@ -1,6 +1,7 @@
 // --- PARAMETERS ---
 
 param location string
+param githubSha string
 
 // param mySQLUser string
 param mySQLDatabase string
@@ -91,7 +92,7 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
     serverFarmId: appServicePlan.id
     siteConfig: {
       // Change version to relevant Docker image in ACR
-      linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics-laravel-app:latest'
+      linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics-laravel-app:${githubSha}'
       appSettings: [
         {
           name: 'DOCKER_REGISTRY_SERVER_URL'

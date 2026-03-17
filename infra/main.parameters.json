@@ -15,6 +15,9 @@
         },
         "mySQLPassword": {
             "value": "${MYSQL_PASSWORD}"
+        },
+        "githubSha": {
+            "value": "${IMAGE_TAG}"
         }
     }
 }

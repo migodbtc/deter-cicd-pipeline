@@ -65,8 +65,12 @@ COPY docker/services/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker/services/nginx/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker/services/php/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
 
+# Fix Nginx upstream to use localhost instead of docker-compose host "app"
+RUN sed -i 's/server app:9000;/server 127.0.0.1:9000;/' /etc/nginx/conf.d/default.conf
+
 # Set permissions
-RUN chmod +x /usr/local/bin/entrypoint.prod.sh && \
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.prod.sh && \
+    chmod +x /usr/local/bin/entrypoint.prod.sh && \
     chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache && \
     chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
