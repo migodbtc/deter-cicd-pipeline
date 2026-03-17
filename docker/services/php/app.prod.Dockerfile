@@ -19,6 +19,9 @@ COPY app/web ./
 # Install composer dependencies
 RUN composer install --no-dev --no-interaction --prefer-dist
 
+# Generate wayfinder routes and actions
+RUN php artisan wayfinder:generate --with-form
+
 # --- STAGE 2: REACT/VITE ---
 FROM node:22.22-alpine AS frontend-builder
 
@@ -29,8 +32,13 @@ RUN corepack enable && corepack prepare pnpm@latest --activate
 
 # Copy package manifests and source code
 COPY app/web/package.json app/web/pnpm-lock.yaml app/web/pnpm-workspace.yaml ./
+COPY app/web/tsconfig.json ./
 COPY app/web/vite.config.ts ./
 COPY app/web/resources ./resources
+
+# Copy wayfinder-generated TS files from PHP stage
+COPY --from=composer-builder /var/www/html/resources/js/routes ./resources/js/routes
+COPY --from=composer-builder /var/www/html/resources/js/actions ./resources/js/actions
 
 # Install dependencies and build the frontend
 ENV WAYFINDER_COMMAND=true                  
