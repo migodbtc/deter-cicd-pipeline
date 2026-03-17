@@ -48,35 +48,25 @@ jobs:
           echo ".env file created."
         shell: bash
 
-      # -----------------------------------------------------------------
-      # STEP 5: BUILD AND PUSH THE DOCKER IMAGE
-      # Builds the 'prod' target from your 'app.Dockerfile' and
-      # pushes it to your Azure Container Registry.
-      # -----------------------------------------------------------------
       - name: 'STEP 5: Build and push Docker image'
         run: |
           echo "Building the 'prod' target..."
           docker build . \
-            --file infra/app.prod.Dockerfile \
+            --file docker/services/php/app.prod.Dockerfile \
             --target runtime \
-            -t ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
+            -t ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }} \
+            -t ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
           
-          echo "Pushing image to ACR..."
+          echo "Pushing images to ACR..."
           docker push ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          docker push ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
 
-      # -----------------------------------------------------------------
-      # STEP 6: DEPLOY TO AZURE APP SERVICE
-      # Tells your App Service 'laravelazure01' to pull and run the new image.
-      # -----------------------------------------------------------------
       - name: 'STEP 6: Deploy to Azure App Service'
         uses: azure/webapps-deploy@v2
         with:
           app-name: ${{ env.AZURE_WEB_APP_NAME }}
-          images: ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          images: ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
 
-      # -----------------------------------------------------------------
-      # STEP 7: LOG OUT
-      # -----------------------------------------------------------------
       - name: 'STEP 7: Log out from Azure'
         run: |
           az logout

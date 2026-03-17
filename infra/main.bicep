@@ -90,7 +90,8 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
   properties: {
     serverFarmId: appServicePlan.id
     siteConfig: {
-      linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics:latest'
+      // Change version to relevant Docker image in ACR
+      linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics-laravel-app:latest'
       appSettings: [
         {
           name: 'DOCKER_REGISTRY_SERVER_URL'
