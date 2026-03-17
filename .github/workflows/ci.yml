@@ -26,29 +26,33 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: 'STEP 1: Checkout GitHub Actions'
+      - name: Install Azure CLI
+        run: |
+          curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+
+      - name: 'Checkout GitHub Actions'
         uses: actions/checkout@v4
 
-      - name: 'STEP 2: Log in to Azure'
+      - name: 'Log in to Azure'
         uses: azure/login@v1
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: 'STEP 3: Log in to Azure Container Registry'
+      - name: 'Log in to Azure Container Registry'
         uses: azure/docker-login@v1
         with:
           login-server: ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
-      - name: 'STEP 4: Create .env file for production'
+      - name: 'Create .env file for production'
         run: |
           echo "Creating .env file from secret..."
           echo "${{ secrets.AZURE_ENV_FILE }}" > ./app/web/.env
           echo ".env file created."
         shell: bash
 
-      - name: 'STEP 5: Build and push Docker image'
+      - name: 'Build and push Docker image'
         run: |
           echo "Building the 'prod' target..."
           docker build . \
@@ -61,13 +65,13 @@ jobs:
           docker push ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
           docker push ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
 
-      - name: 'STEP 6: Deploy to Azure App Service'
+      - name: 'Deploy to Azure App Service'
         uses: azure/webapps-deploy@v2
         with:
           app-name: ${{ env.AZURE_WEB_APP_NAME }}
           images: ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
 
-      - name: 'STEP 7: Log out from Azure'
+      - name: 'Log out from Azure'
         run: |
           az logout
         if: always() 
