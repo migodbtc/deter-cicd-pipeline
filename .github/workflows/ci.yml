@@ -12,12 +12,14 @@ on:
 
 env:
   # --- Variables ---
-  # 1. Your new Azure App Service name
+  # Required repository variables/secrets for this workflow:
   AZURE_WEB_APP_NAME: 'deter-analytics' 
-  # 2. Your Azure Container Registry (ACR) name
   AZURE_CONTAINER_REGISTRY: 'acrDeterAnalytics' 
-  # 3. This is a name for your image in the registry
   IMAGE_NAME: 'deter-analytics-laravel-app'         
+  # secrets.AZURE_CREDENTIALS
+  # secrets.ACR_USERNAME
+  # secrets.ACR_PASSWORD
+  # secrets.AZURE_ENV_FILE (full multi-line Laravel .env content, I have a .env)
 
 
 jobs:
@@ -27,19 +29,11 @@ jobs:
       - name: 'STEP 1: Checkout GitHub Actions'
         uses: actions/checkout@v4
 
-      # -----------------------------------------------------------------
-      # STEP 2: LOG IN TO AZURE (FOR DEPLOYMENT)
-      # Uses the 'AZURE_CREDENTIALS' secret.
-      # -----------------------------------------------------------------
       - name: 'STEP 2: Log in to Azure'
         uses: azure/login@v1
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      # -----------------------------------------------------------------
-      # STEP 3: LOG IN TO DOCKER (FOR PUSHING IMAGE)
-      # Uses the 'ACR_USERNAME' and 'ACR_PASSWORD' secrets.
-      # -----------------------------------------------------------------
       - name: 'STEP 3: Log in to Azure Container Registry'
         uses: azure/docker-login@v1
         with:
@@ -47,15 +41,10 @@ jobs:
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
-      # -----------------------------------------------------------------
-      # STEP 4: CREATE PRODUCTION .env FILE
-      # Securely creates the .env file from your 'AZURE_ENV_FILE' secret.
-      # -----------------------------------------------------------------
       - name: 'STEP 4: Create .env file for production'
         run: |
           echo "Creating .env file from secret..."
-          # This creates the .env file inside the 'src' directory
-          echo "${{ secrets.AZURE_ENV_FILE }}" > ./src/.env
+          echo "${{ secrets.AZURE_ENV_FILE }}" > ./app/web/.env
           echo ".env file created."
         shell: bash
 
@@ -68,8 +57,8 @@ jobs:
         run: |
           echo "Building the 'prod' target..."
           docker build . \
-            --file app.Dockerfile \
-            --target prod \
+            --file infra/app.prod.Dockerfile \
+            --target runtime \
             -t ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
           
           echo "Pushing image to ACR..."
