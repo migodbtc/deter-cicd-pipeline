@@ -46,9 +46,11 @@ jobs:
           password: ${{ secrets.ACR_PASSWORD }}
 
       - name: 'Create .env file for production'
+        env:
+          AZURE_ENV_FILE: ${{ secrets.AZURE_ENV_FILE }}
         run: |
           echo "Creating .env file from secret..."
-          echo "${{ secrets.AZURE_ENV_FILE }}" > ./app/web/.env
+          echo "$AZURE_ENV_FILE" > ./app/web/.env
           echo ".env file created."
         shell: bash
 
