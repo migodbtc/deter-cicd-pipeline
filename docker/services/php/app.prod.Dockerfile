@@ -39,6 +39,7 @@ COPY app/web/resources ./resources
 # Copy wayfinder-generated TS files from PHP stage
 COPY --from=composer-builder /var/www/html/resources/js/routes ./resources/js/routes
 COPY --from=composer-builder /var/www/html/resources/js/actions ./resources/js/actions
+COPY --from=composer-builder /var/www/html/resources/js/wayfinder ./resources/js/wayfinder
 
 # Install dependencies and build the frontend
 ENV WAYFINDER_COMMAND=true                  
