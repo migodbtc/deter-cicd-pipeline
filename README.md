@@ -14,6 +14,9 @@ Docker folder contains a local development and orchestration tools involving Doc
 
 Azure folder is an experimental-ish folder because I want to document the step by step process on what was the development of the cloud like. I say this because I'd like to also go back on the previous actions, like an audit, and arrange them in a way that would be easier to record. 
 
+> **⚠️ Experimental: `infra/` and `.azure/*.yml`**
+> The Bicep IaC code under `infra/` and the Azure pipeline definitions under `.azure/*.yml` are experimental. I am actively figuring out how to properly structure and author Bicep code for infrastructure management in code — expect things here to be incomplete, broken, or subject to large changes without notice.
+
 Special thanks to
 
 Tech with Muk, he was mainly the guy I studied and I understood that I had been approaching pipeline design wrong, so I wanted to reset and do things right. I thought if he can do it around 30 mins to an hour, maybe I could do it too, even if it takes double, or even triple the time he did. 

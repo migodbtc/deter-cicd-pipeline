@@ -2,12 +2,30 @@
 
 param location string
 
-param mySQLUser string
+// param mySQLUser string
 param mySQLDatabase string
-@secure()
-param mySQLPassword string
+// @secure()
+// param mySQLPassword string
 @secure()
 param mysqlRootPassword string
+
+// --- SERVICE PLAN ---
+
+resource appServicePlan 'Microsoft.Web/serverfarms@2023-12-01' = {
+  name: 'deter-service-plan'
+  location: location
+  kind: 'linux'
+  sku: {
+    name: 'B1'
+    tier: 'Basic'
+    size: 'B1'
+    family: 'B'
+    capacity: 1
+  }
+  properties: {
+    reserved: true
+  }
+}
 
 // --- SERVICES ---
 
@@ -20,20 +38,6 @@ resource containerRegistry 'Microsoft.ContainerRegistry/registries@2023-07-01' =
   properties: {
     adminUserEnabled: true
   }
-}
-
-resource appServicePlan 'Microsoft.Web/serverfarms@2023-12-01' = {
-  name: 'deter-analytics-asp'
-  location: location
-  kind: 'linux'
-  sku: {
-    name: 'B1'
-    tier: 'Basic'
-  }
-  properties: {
-    reserved: true
-  }
-  dependsOn: [redisCache]
 }
 
 resource redisCache 'Microsoft.Cache/redis@2023-08-01' = {
@@ -87,7 +91,6 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
     serverFarmId: appServicePlan.id
     siteConfig: {
       linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics:latest'
-      // appCommandLine: 'entrypoint.sh'
       appSettings: [
         {
           name: 'DOCKER_REGISTRY_SERVER_URL'
@@ -137,7 +140,6 @@ resource pythonWorker 'Microsoft.Web/sites@2023-12-01' = {
   properties: {
     serverFarmId: appServicePlan.id
     siteConfig: {
-      alwaysOn: true
       appSettings: [
         {
           name: 'DOCKER_REGISTRY_SERVER_URL'
@@ -258,7 +260,6 @@ output locationParam string = location
 
 // Services
 output containerRegistryId string = containerRegistry.id
-output appServicePlanName string = appServicePlan.name
 output redisCacheName string = redisCache.name
 output mysqlServerName string = mysqlServer.name
 
