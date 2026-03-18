@@ -14,6 +14,12 @@ else
     echo "APP_KEY already set."
 fi
 
+# Cache configuration, routes, and views
+echo "Caching configuration..."
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+
 # Migrations (assuming container already has an MySQL service)
 echo "Running database migrations..."
 php artisan migrate --force
