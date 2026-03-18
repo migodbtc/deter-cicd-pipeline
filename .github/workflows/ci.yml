@@ -56,14 +56,14 @@ jobs:
 
       - name: 'Build and push Docker image'
         run: |
-          echo "Building the 'prod' target..."
           docker build . \
             --file docker/services/php/app.prod.Dockerfile \
             --target runtime \
             -t ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }} \
-          
-          echo "Pushing images to ACR..."
+            -t ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
+
           docker push ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          docker push ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
 
       - name: 'Deploy to Azure App Service'
         uses: azure/webapps-deploy@v2
