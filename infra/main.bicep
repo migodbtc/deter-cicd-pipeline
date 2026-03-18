@@ -1,12 +1,10 @@
 // --- PARAMETERS ---
 
 param location string
-// param githubSha string
-
-// param mySQLUser string
 param mySQLDatabase string
 // @secure()
-// param mySQLPassword string
+// param mySQLPassword 
+param mySQLRootUser string
 @secure()
 param mysqlRootPassword string
 param mySQLConnection string
@@ -97,6 +95,7 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
       // Change version to relevant Docker image in ACR
       linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics-laravel-app:latest'
       appSettings: [
+        // ACR/Docker Env
         {
           name: 'DOCKER_REGISTRY_SERVER_URL'
           value: 'https://${containerRegistry.properties.loginServer}'
@@ -109,26 +108,29 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
           name: 'DOCKER_REGISTRY_SERVER_PASSWORD'
           value: containerRegistry.listCredentials().passwords[0].value
         }
+        // Database Env
+        {
+          name: 'DB_CONNECTION'
+          value: mySQLConnection
+        }
         {
           name: 'DB_HOST'
           value: mysqlServer.properties.fullyQualifiedDomainName
         }
         {
           name: 'DB_USERNAME'
-          value: mySQLUser
-        }
-        {
-          name: 'DB_CONNECTION'
-          value: mySQLConnection
+          value: mySQLRootUser
         }
         {
           name: 'DB_PASSWORD'
           value: mysqlRootPassword
         }
+        // Certification Env
         {
           name: 'MYSQL_ATTR_SSL_CA'
           value: mySQLCertification
         }
+        // Redis Env
         {
           name: 'REDIS_HOST'
           value: redisCache.properties.hostName

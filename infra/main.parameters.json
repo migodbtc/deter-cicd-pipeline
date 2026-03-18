@@ -7,6 +7,9 @@
         "mySQLDatabase": {
             "value": "${MYSQL_DATABASE}"
         },
+        "mySQLRootUser": {
+            "value": "${MYSQL_ROOT_USER}"
+        },
         "mysqlRootPassword": {
             "value": "${MYSQL_ROOT_PASSWORD}"
         },
@@ -21,9 +24,6 @@
         },
         "mySQLCertification": {
             "value": "${MYSQL_ATTR_SSL_CA}"
-        },
-        "githubSha": {
-            "value": "${IMAGE_TAG}"
         }
     }
 }

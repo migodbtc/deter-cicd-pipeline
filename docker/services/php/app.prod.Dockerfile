@@ -69,6 +69,9 @@ COPY docker/services/nginx/default.prod.conf /etc/nginx/conf.d/default.conf
 COPY docker/services/nginx/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker/services/php/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
 
+# Remove defaults for rerouting to Laravel
+RUN rm -f /etc/nginx/sites-enabled/default
+
 # Set permissions
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.prod.sh && \
     chmod +x /usr/local/bin/entrypoint.prod.sh && \
