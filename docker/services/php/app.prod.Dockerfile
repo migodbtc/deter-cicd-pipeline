@@ -52,8 +52,12 @@ FROM php:8.2-fpm AS runtime
 
 WORKDIR /var/www/html
 
-# Install Nginx and Supervisor
-RUN apt-get update && apt-get install -y nginx supervisor \
+# Install Nginx, Supervisor, and required PHP extensions for runtime
+RUN apt-get update && apt-get install -y \
+    nginx supervisor \
+    libpng-dev libonig-dev libxml2-dev libzip-dev \
+    && docker-php-ext-install pdo pdo_mysql mbstring exif pcntl bcmath gd zip \
+    && pecl install redis && docker-php-ext-enable redis \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Copy Laravel app and frontend build assets
