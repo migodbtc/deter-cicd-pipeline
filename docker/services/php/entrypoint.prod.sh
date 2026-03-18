@@ -2,6 +2,10 @@
 
 echo "Starting production entrypoint script..."
 
+# Clear all previous cache
+echo "Clearing application cache..."
+php artisan optimize:clear
+
 # Set Laravel application key for production
 if ! grep -q '^APP_KEY=base64:' /var/www/html/.env; then
     echo "APP_KEY not found. Generating application key..."

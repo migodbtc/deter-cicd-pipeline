@@ -1,7 +1,7 @@
 // --- PARAMETERS ---
 
 param location string
-param githubSha string
+// param githubSha string
 
 // param mySQLUser string
 param mySQLDatabase string
@@ -9,6 +9,8 @@ param mySQLDatabase string
 // param mySQLPassword string
 @secure()
 param mysqlRootPassword string
+param mySQLConnection string
+param mySQLUser string
 
 // --- SERVICE PLAN ---
 
@@ -92,7 +94,7 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
     serverFarmId: appServicePlan.id
     siteConfig: {
       // Change version to relevant Docker image in ACR
-      linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics-laravel-app:${githubSha}'
+      linuxFxVersion: 'DOCKER|${containerRegistry.properties.loginServer}/deter-analytics-laravel-app:latest'
       appSettings: [
         {
           name: 'DOCKER_REGISTRY_SERVER_URL'
@@ -112,7 +114,11 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
         }
         {
           name: 'DB_USERNAME'
-          value: 'db_admin'
+          value: mySQLUser
+        }
+        {
+          name: 'DB_CONNECTION'
+          value: mySQLConnection
         }
         {
           name: 'DB_PASSWORD'
