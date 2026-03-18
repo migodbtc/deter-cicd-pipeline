@@ -19,6 +19,9 @@
         "mySQLConnection": {
             "value": "${DB_CONNECTION}"
         },
+        "mySQLCertification": {
+            "value": "${MYSQL_ATTR_SSL_CA}"
+        },
         "githubSha": {
             "value": "${IMAGE_TAG}"
         }

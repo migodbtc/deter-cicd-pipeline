@@ -11,6 +11,7 @@ param mySQLDatabase string
 param mysqlRootPassword string
 param mySQLConnection string
 param mySQLUser string
+param mySQLCertification string
 
 // --- SERVICE PLAN ---
 
@@ -125,6 +126,10 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
           value: mysqlRootPassword
         }
         {
+          name: 'MYSQL_ATTR_SSL_CA'
+          value: mySQLCertification
+        }
+        {
           name: 'REDIS_HOST'
           value: redisCache.properties.hostName
         }
@@ -135,6 +140,10 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'REDIS_PORT'
           value: '6380'
+        }
+        {
+          name: 'REDIS_SCHEME'
+          value: 'tls'
         }
       ]
     }
