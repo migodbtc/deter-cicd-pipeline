@@ -27,7 +27,7 @@ export function NavFooter({
                         <SidebarMenuItem key={item.title}>
                             <SidebarMenuButton
                                 asChild
-                                className="text-neutral-600 hover:text-neutral-800 dark:text-neutral-300 dark:hover:text-neutral-100"
+                                className="cursor-pointer rounded-lg text-[#E4BEB9] transition-all duration-300 hover:bg-[#353436]/50 hover:text-[#FFF4D7]"
                             >
                                 <a
                                     href={toUrl(item.href)}

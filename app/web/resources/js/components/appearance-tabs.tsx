@@ -18,28 +18,41 @@ export default function AppearanceToggleTab({
     ];
 
     return (
-        <div
-            className={cn(
-                'inline-flex gap-1 rounded-lg bg-neutral-100 p-1 dark:bg-neutral-800',
-                className,
-            )}
-            {...props}
-        >
-            {tabs.map(({ value, icon: Icon, label }) => (
-                <button
-                    key={value}
-                    onClick={() => updateAppearance(value)}
-                    className={cn(
-                        'flex items-center rounded-md px-3.5 py-1.5 transition-colors',
-                        appearance === value
-                            ? 'bg-white shadow-xs dark:bg-neutral-700 dark:text-neutral-100'
-                            : 'text-neutral-500 hover:bg-neutral-200/60 hover:text-black dark:text-neutral-400 dark:hover:bg-neutral-700/60',
-                    )}
-                >
-                    <Icon className="-ml-1 h-4 w-4" />
-                    <span className="ml-1.5 text-sm">{label}</span>
-                </button>
-            ))}
+        <div className="space-y-2">
+            <div
+                className={cn(
+                    'inline-flex gap-1 rounded-lg border border-[#E4BEB9]/25 bg-[#1F1F22]/35 p-1',
+                    className,
+                )}
+                {...props}
+            >
+                {tabs.map(({ value, icon: Icon, label }) => (
+                    <button
+                        key={value}
+                        onClick={() => value !== 'system' && updateAppearance(value)}
+                        disabled={value === 'system'}
+                        className={cn(
+                            'flex cursor-pointer items-center rounded-md px-3.5 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                            appearance === value
+                                ? 'bg-[#353436] text-[#FFF4D7] shadow-xs'
+                                : 'text-[#E4BEB9] hover:bg-[#353436]/70 hover:text-[#FFF4D7]',
+                            value === 'system' &&
+                                'text-[#E4BEB9]/60 hover:bg-transparent hover:text-[#E4BEB9]/60',
+                        )}
+                    >
+                        <Icon className="-ml-1 h-4 w-4" />
+                        <span className="ml-1.5 text-sm">{label}</span>
+                        {value === 'system' && (
+                            <span className="ml-2 rounded border border-[#F5BB78]/40 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.08em] text-[#F5BB78]">
+                                WIP
+                            </span>
+                        )}
+                    </button>
+                ))}
+            </div>
+            <p className="text-xs text-[#E4BEB9]">
+                System appearance sync is temporarily disabled (work in progress).
+            </p>
         </div>
     );
 }
