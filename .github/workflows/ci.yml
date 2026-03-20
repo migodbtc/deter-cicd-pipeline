@@ -7,7 +7,7 @@ name: Build, Push, and Deploy Laravel to Azure
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "ci" ]
   workflow_dispatch:
 
 env:
