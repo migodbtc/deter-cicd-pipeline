@@ -31,7 +31,7 @@ export default function Login({
             <Head title="Log in" />
 
             <Form
-                {...store.form()}
+                action={store()}
                 resetOnSuccess={['password']}
                 className="flex flex-col gap-6"
             >
@@ -81,6 +81,7 @@ export default function Login({
                                 <Checkbox
                                     id="remember"
                                     name="remember"
+                                    className="border-[#F5BB78]/60 bg-[#1F1F22]/45 data-[state=checked]:border-[#F5BB78] data-[state=checked]:bg-transparent data-[state=checked]:text-[#F5BB78]"
                                     tabIndex={3}
                                 />
                                 <Label htmlFor="remember">Remember me</Label>
