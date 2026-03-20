@@ -1,0 +1,19 @@
+import { Head } from '@inertiajs/react';
+import AppLayout from '@/layouts/app-layout';
+import type { BreadcrumbItem } from '@/types';
+
+const breadcrumbs: BreadcrumbItem[] = [
+    {
+        title: 'Resets',
+        href: '/dash/resets',
+    },
+];
+
+export default function Resets() {
+    return (
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title="Resets" />
+            <div className="p-4 text-sm text-[#E4BEB9] sm:p-6">Resets page scaffolding (WIP).</div>
+        </AppLayout>
+    );
+}
