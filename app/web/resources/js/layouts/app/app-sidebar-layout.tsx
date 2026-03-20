@@ -23,6 +23,38 @@ export default function AppSidebarLayout({
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 <div className="relative z-10">{children}</div>
             </AppContent>
+
+            <style>{`
+                main::-webkit-scrollbar {
+                    width: 12px;
+                }
+
+                main::-webkit-scrollbar-track {
+                    background: transparent;
+                }
+
+                main::-webkit-scrollbar-thumb {
+                    background: rgba(229, 226, 227, 0.3);
+                    border-radius: 6px;
+                    border: 3px solid transparent;
+                    background-clip: padding-box;
+                }
+
+                main::-webkit-scrollbar-thumb:hover {
+                    background: rgba(229, 226, 227, 0.5);
+                }
+
+                main::-webkit-scrollbar-button:single-button {
+                    background: rgba(229, 226, 227, 0.3);
+                    border-radius: 50%;
+                    width: 8px;
+                    height: 8px;
+                }
+
+                main::-webkit-scrollbar-button:single-button:hover {
+                    background: rgba(229, 226, 227, 0.5);
+                }
+            `}</style>
         </AppShell>
     );
 }

@@ -71,3 +71,17 @@ Full paginated table of all accounts.
 - Log newly created accounts
 - Fields: UPN, Department, License assigned, Date created
 - Manual entry, API-driven later
+
+---
+
+### 📤 Imports
+- Upload main user CSV (validated against expected schema before accepting)
+- Upload Entra ID risky sign-ins CSV (persistent, stored in DB)
+- Schema validation feedback (missing columns, wrong format, etc.)
+- Upload history (filename, uploaded at, row count, status)
+- Post-upload actions: trigger auto-clean and normalize as a pipeline step
+  - Normalize department names (alias mapping)
+  - Split multi-license strings into tags
+  - Flag malformed UPNs, missing fields, blank display names
+
+---

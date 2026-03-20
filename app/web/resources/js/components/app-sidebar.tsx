@@ -3,6 +3,7 @@ import {
     BookOpen,
     ClipboardList,
     FolderGit2,
+    Import,
     LayoutGrid,
     SearchCheck,
     ShieldAlert,
@@ -67,6 +68,11 @@ const mainNavItems: NavItem[] = [
         title: 'New Accounts',
         href: '/dash/new-accounts',
         icon: UserPlus,
+    },
+    {
+        title: 'Imports',
+        href: '/dash/imports',
+        icon: Import,
     },
 ];
 
