@@ -51,7 +51,13 @@ class PermissionRequestSeeder extends Seeder
         ];
 
         foreach ($requests as $requestData) {
-            PermissionRequest::query()->create($requestData);
+            PermissionRequest::query()->updateOrCreate(
+                [
+                    'principal_user_principal_name' => $requestData['principal_user_principal_name'],
+                    'requested_role' => $requestData['requested_role'],
+                ],
+                $requestData
+            );
         }
     }
 }

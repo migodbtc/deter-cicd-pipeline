@@ -7,7 +7,9 @@ import {
     Undo2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import DashLoadingPanel from '@/components/dash-loading-panel';
 import DevToolOverlay from '@/components/dev-tool-overlay';
+import { fetchDashPage } from '@/features/dash/api';
 import {
     Dialog,
     DialogContent,
@@ -27,9 +29,24 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
+type SanitizeRunApi = {
+    id: number;
+    status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+    created_at: string;
+};
+
+type ArchiveApi = {
+    id: number;
+};
+
 export default function Sanitize() {
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [simulateAlreadyClean, setSimulateAlreadyClean] = useState(false);
+    const [hasDbData, setHasDbData] = useState(false);
+    const [dbRunCount, setDbRunCount] = useState(0);
+    const [lastRunStatus, setLastRunStatus] = useState<string>('none');
+    const [loadingDb, setLoadingDb] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     const [selectedRules, setSelectedRules] = useState<Record<string, boolean>>({
         nameCasing: true,
@@ -53,7 +70,44 @@ export default function Sanitize() {
     const [resetProgress, setResetProgress] = useState(0);
     const [resetSeconds, setResetSeconds] = useState(0);
 
-    const hasData = !simulateNoData;
+    useEffect(() => {
+        let cancelled = false;
+
+        setLoadingDb(true);
+        setLoadError(null);
+
+        Promise.all([
+            fetchDashPage<ArchiveApi>('/dash/data/archives', { per_page: 1 }),
+            fetchDashPage<SanitizeRunApi>('/dash/data/sanitize-runs', { per_page: 200 }),
+        ])
+            .then(([archives, runs]) => {
+                if (cancelled) {
+                    return;
+                }
+
+                setHasDbData(archives.total > 0);
+                setDbRunCount(runs.total);
+                setLastRunStatus(runs.data[0]?.status ?? 'none');
+                setLoadingDb(false);
+            })
+            .catch(() => {
+                if (cancelled) {
+                    return;
+                }
+
+                setHasDbData(false);
+                setDbRunCount(0);
+                setLastRunStatus('unknown');
+                setLoadError('Failed to load sanitize operation data from the database.');
+                setLoadingDb(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const hasData = !simulateNoData && hasDbData;
     const cleaningTelemetry = useMemo(() => collectCleaningTelemetry(), []);
 
     const cleaningRules: CleaningRule[] = useMemo(
@@ -144,6 +198,20 @@ export default function Sanitize() {
         setResetSeconds(0);
     };
 
+    if (loadingDb && !simulateNoData) {
+        return (
+            <AppLayout breadcrumbs={breadcrumbs}>
+                <Head title="Sanitize" />
+                <div className="flex h-full flex-1 items-center justify-center p-6">
+                    <DashLoadingPanel
+                        title="Loading sanitize workspace"
+                        description="Checking archive availability and operation history so cleaning and reset flows use live state."
+                    />
+                </div>
+            </AppLayout>
+        );
+    }
+
     if (!hasData) {
         return (
             <AppLayout breadcrumbs={breadcrumbs}>
@@ -184,11 +252,19 @@ export default function Sanitize() {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Sanitize" />
             <div className="flex h-full flex-1 flex-col gap-5 overflow-x-auto p-4 sm:p-6">
+                {loadError && (
+                    <section className="rounded-xl border border-[#BF1D1D]/55 bg-[#692121]/35 px-4 py-3 text-sm text-[#FFF4D7]">
+                        {loadError}
+                    </section>
+                )}
                 <section className="rounded-2xl border border-[#E4BEB9]/20 bg-[#353436]/28 p-6 backdrop-blur-[15px] sm:p-7">
                     <p className="text-[11px] uppercase tracking-[0.14em] text-[#E4BEB9]">Sanitize Operations</p>
                     <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#FFF4D7] sm:text-3xl">
                         Cleaning rules and reset flows are now split into dedicated cards.
                     </h1>
+                    <p className="mt-2 text-sm text-[#E4BEB9]">
+                        {dbRunCount} recorded sanitize runs. Latest status: {lastRunStatus}.
+                    </p>
                 </section>
 
                 <section className="grid gap-4 lg:grid-cols-2">

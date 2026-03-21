@@ -12,13 +12,14 @@ import {
     Table,
     Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import DashLoadingPanel from '@/components/dash-loading-panel';
 import DevToolOverlay from '@/components/dev-tool-overlay';
 import DataTablePagination from '@/components/data-table-pagination';
+import { fetchDashPage } from '@/features/dash/api';
 import { useClientPagination } from '@/hooks/use-client-pagination';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
-import { mockPccnetData } from '@/data/mock-pccnet';
 import { hasDepartmentAlias, isA1StudentCandidate, maskPassword } from '@/features/dash/accounts-utils';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -29,6 +30,36 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 type TabKey = 'index' | 'licenses' | 'anomalies' | 'duplicates';
+
+type AccountRecordApi = {
+    id: number;
+    display_name: string | null;
+    user_principal_name: string | null;
+    first_name: string | null;
+    last_name: string | null;
+    title: string | null;
+    department: string | null;
+    licenses: string | null;
+    password: string | null;
+    risk_flag: boolean;
+    blocked: boolean;
+    is_duplicate: boolean;
+};
+
+type AccountRow = {
+    id: number;
+    displayName: string;
+    userPrincipalName: string;
+    firstName: string;
+    lastName: string;
+    title: string;
+    department: string;
+    licenses: string;
+    password: string;
+    risky: boolean;
+    blocked: boolean;
+    isDuplicate: boolean;
+};
 
 const tabLabels: Record<TabKey, string> = {
     index: 'Index',
@@ -47,8 +78,65 @@ export default function Accounts() {
 
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [simulateCleanedData, setSimulateCleanedData] = useState(false);
+    const [dbRows, setDbRows] = useState<AccountRow[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
-    const rawData = simulateNoData ? [] : mockPccnetData;
+    useEffect(() => {
+        let cancelled = false;
+
+        if (simulateNoData) {
+            setDbRows([]);
+            setIsLoading(false);
+            setLoadError(null);
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        setIsLoading(true);
+        setLoadError(null);
+
+        fetchDashPage<AccountRecordApi>('/dash/data/accounts', { per_page: 500 })
+            .then((payload) => {
+                if (cancelled) {
+                    return;
+                }
+
+                const mapped = payload.data.map((row) => ({
+                    id: row.id,
+                    displayName: row.display_name ?? '',
+                    userPrincipalName: row.user_principal_name ?? '',
+                    firstName: row.first_name ?? '',
+                    lastName: row.last_name ?? '',
+                    title: row.title ?? '',
+                    department: row.department ?? '',
+                    licenses: row.licenses ?? '',
+                    password: row.password ?? '',
+                    risky: Boolean(row.risk_flag),
+                    blocked: Boolean(row.blocked),
+                    isDuplicate: Boolean(row.is_duplicate),
+                }));
+
+                setDbRows(mapped);
+                setIsLoading(false);
+            })
+            .catch(() => {
+                if (cancelled) {
+                    return;
+                }
+
+                setDbRows([]);
+                setLoadError('Failed to load account records from the database.');
+                setIsLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [simulateNoData]);
+
+    const rawData = simulateNoData ? [] : dbRows;
 
     const normalizedData = useMemo(() => {
         return rawData.map((row) => {
@@ -92,7 +180,7 @@ export default function Accounts() {
 
             return {
                 ...row,
-                duplicate,
+                duplicate: row.isDuplicate || duplicate,
                 upgradeCandidate,
             };
         });
@@ -171,6 +259,20 @@ export default function Accounts() {
         return !value || issue ? '??' : value;
     };
 
+    if (isLoading && !simulateNoData) {
+        return (
+            <AppLayout breadcrumbs={breadcrumbs}>
+                <Head title="Accounts" />
+                <div className="flex h-full flex-1 items-center justify-center p-6">
+                    <DashLoadingPanel
+                        title="Loading account records"
+                        description="Streaming account rows, anomaly markers, and duplicate signals from your live dataset."
+                    />
+                </div>
+            </AppLayout>
+        );
+    }
+
     if (!rawData.length) {
         return (
             <AppLayout breadcrumbs={breadcrumbs}>
@@ -212,6 +314,11 @@ export default function Accounts() {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Accounts" />
             <div className="flex h-full flex-1 flex-col gap-5 overflow-x-auto p-4 sm:p-6">
+                {loadError && (
+                    <section className="rounded-xl border border-[#BF1D1D]/55 bg-[#692121]/35 px-4 py-3 text-sm text-[#FFF4D7]">
+                        {loadError}
+                    </section>
+                )}
                 <section className="rounded-2xl border border-[#E4BEB9]/20 bg-[#353436]/28 p-6 backdrop-blur-[15px] sm:p-7">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>

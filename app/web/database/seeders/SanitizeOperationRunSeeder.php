@@ -45,7 +45,13 @@ class SanitizeOperationRunSeeder extends Seeder
         ];
 
         foreach ($runs as $run) {
-            SanitizeOperationRun::query()->create($run);
+            SanitizeOperationRun::query()->updateOrCreate(
+                [
+                    'operation_type' => $run['operation_type'],
+                    'target_user_principal_name' => $run['target_user_principal_name'] ?? null,
+                ],
+                $run
+            );
         }
     }
 }

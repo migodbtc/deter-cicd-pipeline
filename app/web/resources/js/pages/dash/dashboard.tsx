@@ -1,6 +1,9 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Database, Sparkles, Table2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import DashLoadingPanel from '@/components/dash-loading-panel';
 import DevToolOverlay from '@/components/dev-tool-overlay';
+import { fetchDashPage } from '@/features/dash/api';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -13,10 +16,64 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 export default function Dashboard() {
     const { auth } = usePage().props;
+    const [stats, setStats] = useState({
+        accounts: 0,
+        pendingPermissions: 0,
+        archives: 0,
+        sanitizeRuns: 0,
+    });
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        Promise.all([
+            fetchDashPage('/dash/data/accounts', { per_page: 1 }),
+            fetchDashPage('/dash/data/permissions', { per_page: 1, status: 'pending' }),
+            fetchDashPage('/dash/data/archives', { per_page: 1 }),
+            fetchDashPage('/dash/data/sanitize-runs', { per_page: 1 }),
+        ])
+            .then(([accounts, permissions, archives, sanitizeRuns]) => {
+                if (cancelled) {
+                    return;
+                }
+
+                setStats({
+                    accounts: accounts.total,
+                    pendingPermissions: permissions.total,
+                    archives: archives.total,
+                    sanitizeRuns: sanitizeRuns.total,
+                });
+                setLoadError(null);
+                setIsLoading(false);
+            })
+            .catch(() => {
+                if (cancelled) {
+                    return;
+                }
+
+                setLoadError('Failed to load dashboard metrics from database.');
+                setIsLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Dashboard" />
+
+            {isLoading ? (
+                <div className="flex min-h-[calc(100vh-10rem)] flex-1 items-center justify-center p-4 sm:p-6">
+                    <DashLoadingPanel
+                        title="Loading dashboard metrics"
+                        description="Preparing account, archive, permission, and sanitize totals from the live backend."
+                    />
+                </div>
+            ) : (
 
             <div className="flex min-h-[calc(100vh-10rem)] flex-1 items-center justify-center p-4 sm:p-6">
                 <section className="w-full max-w-3xl rounded-3xl border border-[#E4BEB9]/20 bg-[#353436]/30 p-7 text-center shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-[18px] sm:p-10">
@@ -27,6 +84,23 @@ export default function Dashboard() {
                     <p className="mx-auto mt-3 max-w-xl text-sm text-[#E4BEB9] sm:text-base">
                         This is the new landing placeholder while Accounts, Sanitize, and Migrate are being iterated for final production flow.
                     </p>
+
+                    <div className="mt-4 grid gap-2 text-left sm:grid-cols-2">
+                        <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            Accounts: <span className="text-[#FFF4D7]">{stats.accounts}</span>
+                        </div>
+                        <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            Pending approvals: <span className="text-[#FFF4D7]">{stats.pendingPermissions}</span>
+                        </div>
+                        <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            Archived CSVs: <span className="text-[#FFF4D7]">{stats.archives}</span>
+                        </div>
+                        <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            Sanitize runs: <span className="text-[#FFF4D7]">{stats.sanitizeRuns}</span>
+                        </div>
+                    </div>
+
+                    {loadError && <p className="mt-3 text-xs text-[#F5BB78]">{loadError}</p>}
 
                     <div className="mt-7 grid gap-3 sm:grid-cols-3">
                         <Link
@@ -53,6 +127,7 @@ export default function Dashboard() {
                     </div>
                 </section>
             </div>
+            )}
 
             <DevToolOverlay title="Dashboard Scenario Controls">
                 <p className="text-sm text-[#E4BEB9]">Dashboard is intentionally a placeholder shell for now.</p>

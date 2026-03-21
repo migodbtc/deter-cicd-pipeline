@@ -41,7 +41,14 @@ class RiskySigninEventSeeder extends Seeder
         ];
 
         foreach ($events as $event) {
-            RiskySigninEvent::query()->create($event);
+            RiskySigninEvent::query()->updateOrCreate(
+                [
+                    'user_principal_name' => $event['user_principal_name'],
+                    'risk_event' => $event['risk_event'],
+                    'occurred_at' => $event['occurred_at'],
+                ],
+                $event
+            );
         }
     }
 }

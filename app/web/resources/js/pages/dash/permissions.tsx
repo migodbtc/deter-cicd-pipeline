@@ -1,17 +1,19 @@
 import { Head, usePage } from '@inertiajs/react';
 import {
     BadgeCheck,
+    LoaderCircle,
     Search,
     ShieldCheck,
     UserCog,
     UserRoundCheck,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import DashLoadingPanel from '@/components/dash-loading-panel';
 import DataTablePagination from '@/components/data-table-pagination';
 import DevToolOverlay from '@/components/dev-tool-overlay';
+import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import { useClientPagination } from '@/hooks/use-client-pagination';
 import AppLayout from '@/layouts/app-layout';
-import { buildPendingPermissions } from '@/features/dash/permissions-data';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -21,6 +23,42 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
+type PermissionRequestApi = {
+    id: number;
+    principal_display_name: string | null;
+    principal_user_principal_name: string;
+    requested_role: 'user' | 'admin';
+    status: 'pending' | 'approved' | 'rejected';
+    birthday: string | null;
+    sex: string | null;
+    contact_number: string | null;
+    address: string | null;
+    source_created_at: string | null;
+    source_updated_at: string | null;
+};
+
+type PermissionRow = {
+    id: number;
+    displayName: string;
+    userPrincipalName: string;
+    role: 'user' | 'admin';
+    birthday: string;
+    sex: string;
+    contactNumber: string;
+    address: string;
+    createdAt: string;
+    updatedAt: string;
+    approved: boolean;
+};
+
+function formatDateTime(value: string | null): string {
+    if (!value) {
+        return 'N/A';
+    }
+
+    return value.replace('T', ' ').slice(0, 16);
+}
+
 export default function Permissions() {
     const { auth } = usePage().props;
 
@@ -28,10 +66,67 @@ export default function Permissions() {
     const [roleFilter, setRoleFilter] = useState<'all' | 'user' | 'admin'>('all');
     const [approvalFilter, setApprovalFilter] = useState<'pending' | 'approved'>('pending');
     const [simulateNoData, setSimulateNoData] = useState(false);
+    const [records, setRecords] = useState<PermissionRow[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [busyId, setBusyId] = useState<number | null>(null);
 
     const [approvalState, setApprovalState] = useState<Record<number, boolean>>({});
 
-    const records = useMemo(() => buildPendingPermissions(simulateNoData), [simulateNoData]);
+    useEffect(() => {
+        let cancelled = false;
+
+        if (simulateNoData) {
+            setRecords([]);
+            setIsLoading(false);
+            setLoadError(null);
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        setIsLoading(true);
+        setLoadError(null);
+
+        fetchDashPage<PermissionRequestApi>('/dash/data/permissions', { per_page: 500 })
+            .then((payload) => {
+                if (cancelled) {
+                    return;
+                }
+
+                const mapped = payload.data
+                    .filter((row) => row.status !== 'rejected')
+                    .map((row) => ({
+                        id: row.id,
+                        displayName: row.principal_display_name ?? 'Unknown',
+                        userPrincipalName: row.principal_user_principal_name,
+                        role: row.requested_role,
+                        birthday: row.birthday ?? 'N/A',
+                        sex: row.sex ? row.sex.charAt(0).toUpperCase() + row.sex.slice(1) : 'N/A',
+                        contactNumber: row.contact_number ?? 'N/A',
+                        address: row.address ?? 'N/A',
+                        createdAt: formatDateTime(row.source_created_at),
+                        updatedAt: formatDateTime(row.source_updated_at),
+                        approved: row.status === 'approved',
+                    }));
+
+                setRecords(mapped);
+                setIsLoading(false);
+            })
+            .catch(() => {
+                if (cancelled) {
+                    return;
+                }
+
+                setRecords([]);
+                setLoadError('Failed to load permission requests from the database.');
+                setIsLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [simulateNoData]);
 
     const decorated = useMemo(() => {
         return records.map((row) => ({
@@ -71,16 +166,48 @@ export default function Permissions() {
     }, [decorated]);
 
     const approveRecord = (id: number) => {
-        setApprovalState((prev) => ({
-            ...prev,
-            [id]: true,
-        }));
+        setBusyId(id);
+
+        mutateDashData<{ message: string; id: number }>(`/dash/data/permissions/${id}/approve`, 'PATCH')
+            .then(() => {
+                setApprovalState((prev) => ({
+                    ...prev,
+                    [id]: true,
+                }));
+
+                setRecords((prev) => prev.map((row) => (row.id === id ? { ...row, approved: true } : row)));
+            })
+            .catch(() => {
+                setLoadError('Failed to approve permission request. Please try again.');
+            })
+            .finally(() => {
+                setBusyId(null);
+            });
     };
+
+    if (isLoading && !simulateNoData) {
+        return (
+            <AppLayout breadcrumbs={breadcrumbs}>
+                <Head title="Permissions" />
+                <div className="flex h-full flex-1 items-center justify-center p-6">
+                    <DashLoadingPanel
+                        title="Loading permission requests"
+                        description="Pulling pending and approved records from the database so the approval desk is fully live."
+                    />
+                </div>
+            </AppLayout>
+        );
+    }
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Permissions" />
             <div className="flex h-full flex-1 flex-col gap-5 overflow-x-auto p-4 sm:p-6">
+                {loadError && (
+                    <section className="rounded-xl border border-[#BF1D1D]/55 bg-[#692121]/35 px-4 py-3 text-sm text-[#FFF4D7]">
+                        {loadError}
+                    </section>
+                )}
                 <section className="rounded-2xl border border-[#E4BEB9]/20 bg-[#353436]/28 p-6 backdrop-blur-[15px] sm:p-7">
                     <p className="text-[11px] uppercase tracking-[0.14em] text-[#E4BEB9]">Permission Approval Desk</p>
                     <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#FFF4D7] sm:text-3xl">
@@ -196,11 +323,16 @@ export default function Permissions() {
                                             ) : (
                                                 <button
                                                     type="button"
-                                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E4BEB9]/35 px-2 py-1 text-[10px] uppercase tracking-[0.08em] text-[#FFF4D7] transition hover:border-[#F5BB78]/55"
+                                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E4BEB9]/35 px-2 py-1 text-[10px] uppercase tracking-[0.08em] text-[#FFF4D7] transition hover:border-[#F5BB78]/55 disabled:cursor-not-allowed disabled:opacity-60"
                                                     onClick={() => approveRecord(row.id)}
+                                                    disabled={busyId === row.id}
                                                 >
-                                                    <ShieldCheck className="h-3 w-3" />
-                                                    Approve
+                                                    {busyId === row.id ? (
+                                                        <LoaderCircle className="h-3 w-3 animate-spin" />
+                                                    ) : (
+                                                        <ShieldCheck className="h-3 w-3" />
+                                                    )}
+                                                    {busyId === row.id ? 'Approving' : 'Approve'}
                                                 </button>
                                             )}
                                         </td>

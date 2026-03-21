@@ -1,7 +1,9 @@
 import { Head } from '@inertiajs/react';
-import { Archive, Download, FileUp, FileWarning, Upload } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Archive, Download, FileUp, FileWarning, LoaderCircle, Upload } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import DashLoadingPanel from '@/components/dash-loading-panel';
 import DevToolOverlay from '@/components/dev-tool-overlay';
+import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import {
     Dialog,
     DialogContent,
@@ -22,7 +24,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 type ArchiveItem = {
-    id: string;
+    id: string | number;
     fileName: string;
     fileSize: string;
     uploadedAt: string;
@@ -31,38 +33,41 @@ type ArchiveItem = {
     status: 'accepted' | 'rejected';
 };
 
-const initialArchive: ArchiveItem[] = [
-    {
-        id: 'ARC-1001',
-        fileName: 'pccnet-users-2026-03-20.csv',
-        fileSize: '2.7 MB',
-        uploadedAt: '2026-03-20 08:41',
-        uploadedBy: 'Miguel',
-        rows: 1624,
-        status: 'accepted',
-    },
-    {
-        id: 'ARC-1002',
-        fileName: 'entra-risky-signins-2026-03-20.csv',
-        fileSize: '612 KB',
-        uploadedAt: '2026-03-20 08:55',
-        uploadedBy: 'Miguel',
-        rows: 194,
-        status: 'accepted',
-    },
-    {
-        id: 'ARC-1003',
-        fileName: 'broken-column-sample.csv',
-        fileSize: '88 KB',
-        uploadedAt: '2026-03-19 16:20',
-        uploadedBy: 'Analyst',
-        rows: 75,
-        status: 'rejected',
-    },
-];
+type CsvArchiveApi = {
+    id: number;
+    file_name: string;
+    file_size_bytes: number | null;
+    imported_at: string | null;
+    created_at: string;
+    row_count: number | null;
+    validation_status: 'accepted' | 'rejected';
+    uploader?: {
+        name: string;
+    } | null;
+};
+
+function formatDateTime(value: string | null): string {
+    if (!value) {
+        return 'N/A';
+    }
+
+    return value.replace('T', ' ').slice(0, 16);
+}
+
+function formatFileSize(bytes: number | null): string {
+    if (!bytes || bytes <= 0) {
+        return '0 KB';
+    }
+
+    if (bytes >= 1024 * 1024) {
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export default function Migrate() {
-    const [archive, setArchive] = useState(initialArchive);
+    const [archive, setArchive] = useState<ArchiveItem[]>([]);
     const [modalOpen, setModalOpen] = useState(false);
     const [headerInput, setHeaderInput] = useState(expectedCsvColumns.join(','));
     const [mockRows, setMockRows] = useState('120');
@@ -70,6 +75,49 @@ export default function Migrate() {
 
     const [simulateInvalidHeader, setSimulateInvalidHeader] = useState(false);
     const [simulateEmptyArchive, setSimulateEmptyArchive] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [importing, setImporting] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        setIsLoading(true);
+        setLoadError(null);
+
+        fetchDashPage<CsvArchiveApi>('/dash/data/archives', { per_page: 200 })
+            .then((payload) => {
+                if (cancelled) {
+                    return;
+                }
+
+                const mapped = payload.data.map((row) => ({
+                    id: row.id,
+                    fileName: row.file_name,
+                    fileSize: formatFileSize(row.file_size_bytes),
+                    uploadedAt: formatDateTime(row.imported_at ?? row.created_at),
+                    uploadedBy: row.uploader?.name ?? 'System',
+                    rows: row.row_count ?? 0,
+                    status: row.validation_status,
+                }));
+
+                setArchive(mapped);
+                setIsLoading(false);
+            })
+            .catch(() => {
+                if (cancelled) {
+                    return;
+                }
+
+                setArchive([]);
+                setLoadError('Failed to load CSV archives from the database.');
+                setIsLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const visibleArchive = simulateEmptyArchive ? [] : archive;
 
@@ -99,24 +147,54 @@ export default function Migrate() {
     const missingCompletion = Math.min(100, Math.max(0, 52 + Math.round(rowCount / 40)));
 
     const runImport = () => {
-        const next: ArchiveItem = {
-            id: `ARC-${1000 + archive.length + 1}`,
-            fileName: fileNameInput,
-            fileSize: `${Math.max(1, Math.round(rowCount / 40))} KB`,
-            uploadedAt: '2026-03-21 10:15',
-            uploadedBy: 'Current User',
-            rows: rowCount,
-            status: isHeaderValid ? 'accepted' : 'rejected',
-        };
+        if (importing) {
+            return;
+        }
 
-        setArchive((prev) => [next, ...prev]);
-        setModalOpen(false);
+        setImporting(true);
+
+        mutateDashData<CsvArchiveApi, {
+            file_name: string;
+            row_count: number;
+            header_columns: string[];
+            validation_status: 'accepted' | 'rejected';
+        }>('/dash/data/archives/import', 'POST', {
+            file_name: fileNameInput.trim() || 'untitled-import.csv',
+            row_count: rowCount,
+            header_columns: parsedHeader,
+            validation_status: isHeaderValid ? 'accepted' : 'rejected',
+        })
+            .then((row) => {
+                const next: ArchiveItem = {
+                    id: row.id,
+                    fileName: row.file_name,
+                    fileSize: formatFileSize(row.file_size_bytes),
+                    uploadedAt: formatDateTime(row.imported_at ?? row.created_at),
+                    uploadedBy: row.uploader?.name ?? 'System',
+                    rows: row.row_count ?? 0,
+                    status: row.validation_status,
+                };
+
+                setArchive((prev) => [next, ...prev]);
+                setModalOpen(false);
+            })
+            .catch(() => {
+                setLoadError('Failed to import CSV archive. Please check input and try again.');
+            })
+            .finally(() => {
+                setImporting(false);
+            });
     };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Migrate" />
             <div className="flex h-full flex-1 flex-col gap-5 overflow-x-auto p-4 sm:p-6">
+                {loadError && (
+                    <section className="rounded-xl border border-[#BF1D1D]/55 bg-[#692121]/35 px-4 py-3 text-sm text-[#FFF4D7]">
+                        {loadError}
+                    </section>
+                )}
                 <section className="rounded-2xl border border-[#E4BEB9]/20 bg-[#353436]/28 p-6 backdrop-blur-[15px] sm:p-7">
                     <p className="text-[11px] uppercase tracking-[0.14em] text-[#E4BEB9]">Data Migrate</p>
                     <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#FFF4D7] sm:text-3xl">
@@ -171,7 +249,14 @@ export default function Migrate() {
                             Archived CSVs
                         </h2>
                         <div className="mt-4 max-h-105 space-y-2 overflow-y-auto pr-1">
-                            {visibleArchive.length > 0 ? (
+                            {isLoading ? (
+                                <div className="rounded-lg border border-[#E4BEB9]/20 bg-[#1F1F22]/35 p-3">
+                                    <DashLoadingPanel
+                                        title="Loading archive history"
+                                        description="Hydrating CSV archive records and validation states from the production database."
+                                    />
+                                </div>
+                            ) : visibleArchive.length > 0 ? (
                                 visibleArchive.map((item) => (
                                     <div key={item.id} className="rounded-lg border border-[#E4BEB9]/20 bg-[#1F1F22]/35 p-3">
                                         <div className="flex items-start justify-between gap-3">
@@ -271,9 +356,11 @@ export default function Migrate() {
                         <button
                             type="button"
                             onClick={runImport}
-                            className="rounded-lg px-3 py-2 text-sm text-[#FFF4D7] [background:linear-gradient(45deg,#BF1D1D,#692121)]"
+                            disabled={importing}
+                            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-[#FFF4D7] [background:linear-gradient(45deg,#BF1D1D,#692121)] disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                            Confirm Import
+                            {importing && <LoaderCircle className="h-4 w-4 animate-spin" />}
+                            {importing ? 'Importing' : 'Confirm Import'}
                         </button>
                     </DialogFooter>
                 </DialogContent>

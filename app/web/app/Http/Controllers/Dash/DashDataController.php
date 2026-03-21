@@ -10,9 +10,58 @@ use App\Models\RiskySigninEvent;
 use App\Models\SanitizeOperationRun;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class DashDataController extends Controller
 {
+    public function importArchive(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'file_name' => ['required', 'string', 'max:255'],
+            'row_count' => ['required', 'integer', 'min:0'],
+            'header_columns' => ['required', 'array', 'min:1'],
+            'header_columns.*' => ['required', 'string', 'max:255'],
+            'validation_status' => ['required', Rule::in(['accepted', 'rejected'])],
+        ]);
+
+        $fileName = $validated['file_name'];
+        $rowCount = (int) $validated['row_count'];
+        $headerColumns = $validated['header_columns'];
+        $validationStatus = $validated['validation_status'];
+
+        $archive = CsvArchive::query()->create([
+            'uploaded_by_user_id' => $request->user()?->id,
+            'file_name' => $fileName,
+            'file_hash' => hash('sha256', $fileName.'|'.$rowCount.'|'.microtime(true)),
+            'file_size_bytes' => max(1024, $rowCount * 128),
+            'row_count' => $rowCount,
+            'header_columns' => $headerColumns,
+            'validation_status' => $validationStatus,
+            'validation_notes' => $validationStatus === 'accepted'
+                ? 'Header validated from dashboard import flow.'
+                : 'Header mismatch from dashboard import flow.',
+            'storage_path' => 'archives/'.$fileName,
+            'imported_at' => now(),
+        ]);
+
+        return response()->json($archive, 201);
+    }
+
+    public function approvePermissionRequest(Request $request, PermissionRequest $permissionRequest): JsonResponse
+    {
+        $permissionRequest->update([
+            'status' => 'approved',
+            'approved_by_user_id' => $request->user()?->id,
+            'approved_at' => now(),
+            'rejected_at' => null,
+        ]);
+
+        return response()->json([
+            'message' => 'Permission request approved.',
+            'id' => $permissionRequest->id,
+        ]);
+    }
+
     public function accounts(Request $request): JsonResponse
     {
         $perPage = max(1, min(100, (int) $request->integer('per_page', 10)));

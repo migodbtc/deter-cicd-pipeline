@@ -24,6 +24,10 @@ php artisan view:cache
 echo "Running database migrations..."
 php artisan migrate --force
 
+# Seed baseline data for production-like environments (safe if already seeded)
+echo "Running database seeders..."
+php artisan db:seed --force || echo "Seeding skipped or failed; continuing startup."
+
 # Python (TBA)
 
 # Create sentinel file for readiness (optional)

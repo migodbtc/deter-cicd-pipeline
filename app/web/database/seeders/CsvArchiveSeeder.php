@@ -15,26 +15,31 @@ class CsvArchiveSeeder extends Seeder
     {
         $userId = User::query()->value('id');
 
-        CsvArchive::query()->create([
-            'uploaded_by_user_id' => $userId,
-            'file_name' => 'pccnet-users-2026-03-21.csv',
-            'file_hash' => hash('sha256', 'pccnet-users-2026-03-21.csv'),
-            'file_size_bytes' => 2_456_123,
-            'row_count' => 2134,
-            'header_columns' => [
-                'Display name',
-                'User principal name',
-                'First name',
-                'Last name',
-                'Title',
-                'Department',
-                'Licenses',
-                'Password',
-            ],
-            'validation_status' => 'accepted',
-            'validation_notes' => 'Headers valid against required schema.',
-            'storage_path' => 'archives/pccnet-users-2026-03-21.csv',
-            'imported_at' => now()->subHour(),
-        ]);
+        $fileName = 'pccnet-users-2026-03-21.csv';
+        $fileHash = hash('sha256', $fileName);
+
+        CsvArchive::query()->updateOrCreate(
+            ['file_hash' => $fileHash],
+            [
+                'uploaded_by_user_id' => $userId,
+                'file_name' => $fileName,
+                'file_size_bytes' => 2_456_123,
+                'row_count' => 2134,
+                'header_columns' => [
+                    'Display name',
+                    'User principal name',
+                    'First name',
+                    'Last name',
+                    'Title',
+                    'Department',
+                    'Licenses',
+                    'Password',
+                ],
+                'validation_status' => 'accepted',
+                'validation_notes' => 'Headers valid against required schema.',
+                'storage_path' => 'archives/pccnet-users-2026-03-21.csv',
+                'imported_at' => now()->subHour(),
+            ]
+        );
     }
 }
