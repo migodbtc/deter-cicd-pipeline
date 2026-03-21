@@ -9,8 +9,9 @@ import {
 import { useMemo, useState } from 'react';
 import DataTablePagination from '@/components/data-table-pagination';
 import DevToolOverlay from '@/components/dev-tool-overlay';
+import { useClientPagination } from '@/hooks/use-client-pagination';
 import AppLayout from '@/layouts/app-layout';
-import { mockPccnetData } from '@/data/mock-pccnet';
+import { buildPendingPermissions } from '@/features/dash/permissions-data';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -20,61 +21,17 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-type PendingPermission = {
-    id: number;
-    displayName: string;
-    userPrincipalName: string;
-    role: 'user' | 'admin';
-    birthday: string;
-    sex: 'Male' | 'Female';
-    contactNumber: string;
-    address: string;
-    createdAt: string;
-    updatedAt: string;
-    approved: boolean;
-};
-
-const seededAddress = [
-    'Quezon City, Metro Manila',
-    'Pasig City, Metro Manila',
-    'Marikina City, Metro Manila',
-    'Makati City, Metro Manila',
-    'Taguig City, Metro Manila',
-    'Mandaluyong City, Metro Manila',
-];
-
 export default function Permissions() {
     const { auth } = usePage().props;
 
     const [search, setSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState<'all' | 'user' | 'admin'>('all');
     const [approvalFilter, setApprovalFilter] = useState<'pending' | 'approved'>('pending');
-    const [page, setPage] = useState(1);
     const [simulateNoData, setSimulateNoData] = useState(false);
 
     const [approvalState, setApprovalState] = useState<Record<number, boolean>>({});
 
-    const pageSize = 10;
-
-    const records = useMemo<PendingPermission[]>(() => {
-        if (simulateNoData) {
-            return [];
-        }
-
-        return mockPccnetData.slice(0, 22).map((row, index) => ({
-            id: row.id,
-            displayName: row.displayName,
-            userPrincipalName: row.userPrincipalName,
-            role: index % 5 === 0 ? 'admin' : 'user',
-            birthday: `200${index % 10}-0${(index % 8) + 1}-1${index % 9}`,
-            sex: index % 2 === 0 ? 'Female' : 'Male',
-            contactNumber: `09${String(70 + index).padStart(2, '0')}${String(1234567 + index).padStart(7, '0')}`,
-            address: seededAddress[index % seededAddress.length],
-            createdAt: `2026-03-${String((index % 20) + 1).padStart(2, '0')} 08:${String((index * 3) % 60).padStart(2, '0')}`,
-            updatedAt: `2026-03-${String((index % 20) + 1).padStart(2, '0')} 12:${String((index * 5) % 60).padStart(2, '0')}`,
-            approved: false,
-        }));
-    }, [simulateNoData]);
+    const records = useMemo(() => buildPendingPermissions(simulateNoData), [simulateNoData]);
 
     const decorated = useMemo(() => {
         return records.map((row) => ({
@@ -93,12 +50,16 @@ export default function Permissions() {
         });
     }, [approvalFilter, decorated, roleFilter, search]);
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-
-    const pageRows = useMemo(() => {
-        const start = (page - 1) * pageSize;
-        return filtered.slice(start, start + pageSize);
-    }, [filtered, page]);
+    const {
+        page,
+        totalPages,
+        pageRows,
+        setPage,
+        toFirstPage,
+        toPreviousPage,
+        toNextPage,
+        toLastPage,
+    } = useClientPagination(filtered, 10);
 
     const counters = useMemo(() => {
         const users = decorated.filter((row) => row.role === 'user').length;
@@ -161,7 +122,7 @@ export default function Permissions() {
                                 value={search}
                                 onChange={(event) => {
                                     setSearch(event.target.value);
-                                    setPage(1);
+                                    toFirstPage();
                                 }}
                                 placeholder="Search pending approvals"
                                 className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 py-2 pr-3 pl-9 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
@@ -172,7 +133,7 @@ export default function Permissions() {
                             value={roleFilter}
                             onChange={(event) => {
                                 setRoleFilter(event.target.value as 'all' | 'user' | 'admin');
-                                setPage(1);
+                                toFirstPage();
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -185,7 +146,7 @@ export default function Permissions() {
                             value={approvalFilter}
                             onChange={(event) => {
                                 setApprovalFilter(event.target.value as 'pending' | 'approved');
-                                setPage(1);
+                                toFirstPage();
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -256,10 +217,10 @@ export default function Permissions() {
                         <DataTablePagination
                             page={page}
                             totalPages={totalPages}
-                            onFirst={() => setPage(1)}
-                            onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
-                            onNext={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-                            onLast={() => setPage(totalPages)}
+                            onFirst={toFirstPage}
+                            onPrev={toPreviousPage}
+                            onNext={toNextPage}
+                            onLast={toLastPage}
                         />
                     </div>
                 </section>

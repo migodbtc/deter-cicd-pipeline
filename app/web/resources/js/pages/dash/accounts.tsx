@@ -15,9 +15,11 @@ import {
 import { useMemo, useState } from 'react';
 import DevToolOverlay from '@/components/dev-tool-overlay';
 import DataTablePagination from '@/components/data-table-pagination';
+import { useClientPagination } from '@/hooks/use-client-pagination';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 import { mockPccnetData } from '@/data/mock-pccnet';
+import { hasDepartmentAlias, isA1StudentCandidate, maskPassword } from '@/features/dash/accounts-utils';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -35,30 +37,17 @@ const tabLabels: Record<TabKey, string> = {
     duplicates: 'Duplicates',
 };
 
-const aliasDepartments = new Set(['JHS', 'SGS', 'BHS', 'ECE']);
-
-function looksLikeStudent(record: { title: string; licenses: string }) {
-    return record.title.toLowerCase().includes('student') || record.licenses.toLowerCase().includes('students');
-}
-
-function isA1StudentCandidate(record: { title: string; licenses: string }) {
-    const license = record.licenses.toLowerCase();
-    return looksLikeStudent(record) && license.includes('a1 for students');
-}
-
 export default function Accounts() {
     const [activeTab, setActiveTab] = useState<TabKey>('index');
     const [search, setSearch] = useState('');
     const [departmentFilter, setDepartmentFilter] = useState('all');
     const [licenseFilter, setLicenseFilter] = useState('all');
     const [titleFilter, setTitleFilter] = useState('all');
-    const [page, setPage] = useState(1);
     const [visiblePasswords, setVisiblePasswords] = useState<Record<number, boolean>>({});
 
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [simulateCleanedData, setSimulateCleanedData] = useState(false);
 
-    const pageSize = 10;
     const rawData = simulateNoData ? [] : mockPccnetData;
 
     const normalizedData = useMemo(() => {
@@ -72,7 +61,7 @@ export default function Accounts() {
                 !row.department.trim() ||
                 !row.licenses.trim();
 
-            const departmentAlias = aliasDepartments.has(row.department.trim());
+            const departmentAlias = hasDepartmentAlias(row.department);
 
             return {
                 ...row,
@@ -153,12 +142,16 @@ export default function Accounts() {
         });
     }, [departmentFilter, filteredByTab, licenseFilter, search, titleFilter]);
 
-    const totalPages = Math.max(1, Math.ceil(searched.length / pageSize));
-
-    const pageRows = useMemo(() => {
-        const start = (page - 1) * pageSize;
-        return searched.slice(start, start + pageSize);
-    }, [page, searched]);
+    const {
+        page,
+        totalPages,
+        pageRows,
+        setPage,
+        toFirstPage,
+        toPreviousPage,
+        toNextPage,
+        toLastPage,
+    } = useClientPagination(searched, 10);
 
     const metrics = useMemo(() => {
         const total = decorated.length;
@@ -176,14 +169,6 @@ export default function Accounts() {
         }
 
         return !value || issue ? '??' : value;
-    };
-
-    const maskPassword = (value: string) => {
-        if (!value.trim()) {
-            return '??';
-        }
-
-        return '•'.repeat(Math.max(8, value.length));
     };
 
     if (!rawData.length) {
@@ -309,7 +294,7 @@ export default function Accounts() {
                                 value={search}
                                 onChange={(event) => {
                                     setSearch(event.target.value);
-                                    setPage(1);
+                                    toFirstPage();
                                 }}
                                 placeholder="Search display name or UPN"
                                 className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 py-2 pr-3 pl-9 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
@@ -320,7 +305,7 @@ export default function Accounts() {
                             value={departmentFilter}
                             onChange={(event) => {
                                 setDepartmentFilter(event.target.value);
-                                setPage(1);
+                                toFirstPage();
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -335,7 +320,7 @@ export default function Accounts() {
                             value={licenseFilter}
                             onChange={(event) => {
                                 setLicenseFilter(event.target.value);
-                                setPage(1);
+                                toFirstPage();
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -350,7 +335,7 @@ export default function Accounts() {
                             value={titleFilter}
                             onChange={(event) => {
                                 setTitleFilter(event.target.value);
-                                setPage(1);
+                                toFirstPage();
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -462,10 +447,10 @@ export default function Accounts() {
                         <DataTablePagination
                             page={page}
                             totalPages={totalPages}
-                            onFirst={() => setPage(1)}
-                            onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
-                            onNext={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-                            onLast={() => setPage(totalPages)}
+                            onFirst={toFirstPage}
+                            onPrev={toPreviousPage}
+                            onNext={toNextPage}
+                            onLast={toLastPage}
                         />
                     </div>
                 </section>
