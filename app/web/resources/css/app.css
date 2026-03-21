@@ -140,4 +140,14 @@
     body {
         @apply bg-background text-foreground;
     }
+
+    select {
+        color-scheme: dark;
+        cursor: pointer;
+    }
+
+    option {
+        background: #1f1f22;
+        color: #fff4d7;
+    }
 }

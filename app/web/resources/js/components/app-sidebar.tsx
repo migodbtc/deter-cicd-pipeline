@@ -1,15 +1,10 @@
 import { Link } from '@inertiajs/react';
 import {
     BookOpen,
-    ClipboardList,
     FolderGit2,
     Import,
     LayoutGrid,
-    SearchCheck,
-    ShieldAlert,
     Sparkles,
-    UserCog,
-    UserPlus,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
@@ -35,43 +30,18 @@ const mainNavItems: NavItem[] = [
         icon: LayoutGrid,
     },
     {
-        title: 'User Table',
-        href: '/dash/user-table',
+        title: 'Accounts',
+        href: '/dash/accounts',
         icon: Users,
     },
     {
-        title: 'Data Cleaning',
-        href: '/dash/data-cleaning',
+        title: 'Sanitize',
+        href: '/dash/sanitize',
         icon: Sparkles,
     },
     {
-        title: 'Licenses',
-        href: '/dash/licenses',
-        icon: ClipboardList,
-    },
-    {
-        title: 'Account Check',
-        href: '/dash/account-check',
-        icon: SearchCheck,
-    },
-    {
-        title: 'Risky Users',
-        href: '/dash/risky-users',
-        icon: ShieldAlert,
-    },
-    {
-        title: 'Resets',
-        href: '/dash/resets',
-        icon: UserCog,
-    },
-    {
-        title: 'New Accounts',
-        href: '/dash/new-accounts',
-        icon: UserPlus,
-    },
-    {
-        title: 'Imports',
-        href: '/dash/imports',
+        title: 'Migrate',
+        href: '/dash/migrate',
         icon: Import,
     },
 ];
