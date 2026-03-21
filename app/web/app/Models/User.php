@@ -23,6 +23,11 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'birthday',
+        'sex',
+        'contact_number',
+        'address',
+        'position',
     ];
 
     /**
@@ -48,6 +53,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'birthday' => 'date',
         ];
     }
 }

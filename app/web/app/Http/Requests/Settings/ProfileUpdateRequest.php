@@ -10,6 +10,32 @@ class ProfileUpdateRequest extends FormRequest
 {
     use ProfileValidationRules;
 
+    protected function prepareForValidation(): void
+    {
+        $nullableFields = [
+            'birthday',
+            'sex',
+            'contact_number',
+            'address',
+            'position',
+        ];
+
+        $normalized = [];
+
+        foreach ($nullableFields as $field) {
+            if (! $this->has($field)) {
+                continue;
+            }
+
+            $value = $this->input($field);
+            $normalized[$field] = is_string($value) && trim($value) === '' ? null : $value;
+        }
+
+        if ($normalized !== []) {
+            $this->merge($normalized);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

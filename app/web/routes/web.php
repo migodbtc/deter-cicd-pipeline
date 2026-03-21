@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dash\DashDataController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 
@@ -13,6 +14,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dash/permissions', 'dash/permissions')->name('dash.permissions');
     Route::inertia('dash/sanitize', 'dash/sanitize')->name('dash.sanitize');
     Route::inertia('dash/migrate', 'dash/migrate')->name('dash.migrate');
+
+    Route::prefix('dash/data')->name('dash.data.')->group(function () {
+        Route::get('accounts', [DashDataController::class, 'accounts'])->name('accounts');
+        Route::get('permissions', [DashDataController::class, 'permissions'])->name('permissions');
+        Route::get('archives', [DashDataController::class, 'archives'])->name('archives');
+        Route::get('sanitize-runs', [DashDataController::class, 'sanitizeRuns'])->name('sanitize-runs');
+        Route::get('risky-signins', [DashDataController::class, 'riskySignins'])->name('risky-signins');
+    });
 });
 
 require __DIR__.'/settings.php';

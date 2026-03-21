@@ -17,6 +17,11 @@ trait ProfileValidationRules
         return [
             'name' => $this->nameRules(),
             'email' => $this->emailRules($userId),
+            'birthday' => ['nullable', 'date', 'before_or_equal:today'],
+            'sex' => ['nullable', 'in:female,male,prefer_not_to_say'],
+            'contact_number' => ['nullable', 'string', 'max:32'],
+            'address' => ['nullable', 'string', 'max:1000'],
+            'position' => ['nullable', 'string', 'max:255'],
         ];
     }
 

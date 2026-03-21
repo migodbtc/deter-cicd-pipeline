@@ -99,7 +99,11 @@ export default function Profile({
                                             id="birthday"
                                             type="date"
                                             className="mt-1 block w-full"
-                                            defaultValue=""
+                                            defaultValue={
+                                                typeof auth.user.birthday === 'string'
+                                                    ? auth.user.birthday
+                                                    : ''
+                                            }
                                             name="birthday"
                                             placeholder="YYYY-MM-DD"
                                         />
@@ -116,7 +120,11 @@ export default function Profile({
                                         <select
                                             id="sex"
                                             name="sex"
-                                            defaultValue=""
+                                            defaultValue={
+                                                typeof auth.user.sex === 'string'
+                                                    ? auth.user.sex
+                                                    : ''
+                                            }
                                             className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                                         >
                                             <option value="">Select sex</option>
@@ -139,7 +147,11 @@ export default function Profile({
                                         <Input
                                             id="contact_number"
                                             className="mt-1 block w-full"
-                                            defaultValue=""
+                                            defaultValue={
+                                                typeof auth.user.contact_number === 'string'
+                                                    ? auth.user.contact_number
+                                                    : ''
+                                            }
                                             name="contact_number"
                                             autoComplete="tel"
                                             placeholder="09XXXXXXXXX"
@@ -157,7 +169,11 @@ export default function Profile({
                                         <Input
                                             id="position"
                                             className="mt-1 block w-full"
-                                            defaultValue=""
+                                            defaultValue={
+                                                typeof auth.user.position === 'string'
+                                                    ? auth.user.position
+                                                    : ''
+                                            }
                                             name="position"
                                             placeholder="e.g. Data Analyst"
                                         />
@@ -175,7 +191,11 @@ export default function Profile({
                                     <Input
                                         id="address"
                                         className="mt-1 block w-full"
-                                        defaultValue=""
+                                        defaultValue={
+                                            typeof auth.user.address === 'string'
+                                                ? auth.user.address
+                                                : ''
+                                        }
                                         name="address"
                                         placeholder="Street, Barangay, City"
                                     />
