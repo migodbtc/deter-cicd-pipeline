@@ -10,6 +10,7 @@ Route::inertia('/', 'welcome', [
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dash/dashboard')->name('dashboard');
     Route::inertia('dash/accounts', 'dash/accounts')->name('dash.accounts');
+    Route::inertia('dash/permissions', 'dash/permissions')->name('dash.permissions');
     Route::inertia('dash/sanitize', 'dash/sanitize')->name('dash.sanitize');
     Route::inertia('dash/migrate', 'dash/migrate')->name('dash.migrate');
 });

@@ -1,12 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
 import {
     AlertTriangle,
-    ArrowLeft,
     ArrowRight,
-    ChevronsLeft,
-    ChevronsRight,
     CircleHelp,
     Copy,
+    Eye,
+    EyeOff,
     Filter,
     Search,
     ShieldAlert,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import DevToolOverlay from '@/components/dev-tool-overlay';
+import DataTablePagination from '@/components/data-table-pagination';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 import { mockPccnetData } from '@/data/mock-pccnet';
@@ -53,6 +53,7 @@ export default function Accounts() {
     const [licenseFilter, setLicenseFilter] = useState('all');
     const [titleFilter, setTitleFilter] = useState('all');
     const [page, setPage] = useState(1);
+    const [visiblePasswords, setVisiblePasswords] = useState<Record<number, boolean>>({});
 
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [simulateCleanedData, setSimulateCleanedData] = useState(false);
@@ -175,6 +176,14 @@ export default function Accounts() {
         }
 
         return !value || issue ? '??' : value;
+    };
+
+    const maskPassword = (value: string) => {
+        if (!value.trim()) {
+            return '??';
+        }
+
+        return '•'.repeat(Math.max(8, value.length));
     };
 
     if (!rawData.length) {
@@ -363,7 +372,8 @@ export default function Accounts() {
                                     <th className="px-4 py-3">Last name</th>
                                     <th className="px-4 py-3">Title</th>
                                     <th className="px-4 py-3">Department</th>
-                                    <th className="px-4 py-3">Licenses</th>
+                                    {activeTab === 'licenses' && <th className="px-4 py-3">Licenses</th>}
+                                    {activeTab === 'index' && <th className="px-4 py-3">Password</th>}
                                     <th className="px-4 py-3">Signals</th>
                                 </tr>
                             </thead>
@@ -379,7 +389,37 @@ export default function Accounts() {
                                             <td className="px-4 py-3">{safeCell(row.lastName, missing)}</td>
                                             <td className="px-4 py-3">{safeCell(row.title, missing)}</td>
                                             <td className="px-4 py-3">{safeCell(row.department, row.departmentAlias || !row.department)}</td>
-                                            <td className="px-4 py-3 text-[#F5BB78]">{safeCell(row.licenses, missing)}</td>
+                                            {activeTab === 'licenses' && (
+                                                <td className="px-4 py-3 text-[#F5BB78]">{safeCell(row.licenses, missing)}</td>
+                                            )}
+                                            {activeTab === 'index' && (
+                                                <td className="px-4 py-3">
+                                                    <div className="inline-flex items-center gap-2">
+                                                        <span className="font-mono text-xs text-[#E4BEB9]">
+                                                            {visiblePasswords[row.id]
+                                                                ? row.password
+                                                                : maskPassword(row.password)}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            className="inline-flex cursor-pointer items-center justify-center rounded border border-[#E4BEB9]/35 p-1 text-[#FFF4D7] hover:border-[#F5BB78]/55"
+                                                            aria-label={visiblePasswords[row.id] ? 'Hide password' : 'Show password'}
+                                                            onClick={() =>
+                                                                setVisiblePasswords((prev) => ({
+                                                                    ...prev,
+                                                                    [row.id]: !prev[row.id],
+                                                                }))
+                                                            }
+                                                        >
+                                                            {visiblePasswords[row.id] ? (
+                                                                <EyeOff className="h-3.5 w-3.5" />
+                                                            ) : (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            )}
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            )}
                                             <td className="px-4 py-3">
                                                 <div className="flex flex-wrap gap-1.5">
                                                     {row.upgradeCandidate && (
@@ -419,47 +459,14 @@ export default function Accounts() {
                         <p>
                             Showing {pageRows.length} of {searched.length} rows in {tabLabels[activeTab]} tab
                         </p>
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setPage(1)}
-                                disabled={page === 1}
-                                className="cursor-pointer rounded-lg border border-[#E4BEB9]/30 px-2.5 py-1.5 text-[#FFF4D7] disabled:cursor-not-allowed disabled:opacity-50"
-                                aria-label="First page"
-                            >
-                                <ChevronsLeft className="h-4 w-4" />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-                                disabled={page === 1}
-                                className="cursor-pointer rounded-lg border border-[#E4BEB9]/30 px-2.5 py-1.5 text-[#FFF4D7] disabled:cursor-not-allowed disabled:opacity-50"
-                                aria-label="Previous page"
-                            >
-                                <ArrowLeft className="h-4 w-4" />
-                            </button>
-                            <span className="rounded-lg border border-[#F5BB78]/30 px-3 py-1.5 text-[#FFF4D7]">
-                                {page}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-                                disabled={page === totalPages}
-                                className="cursor-pointer rounded-lg border border-[#E4BEB9]/30 px-2.5 py-1.5 text-[#FFF4D7] disabled:cursor-not-allowed disabled:opacity-50"
-                                aria-label="Next page"
-                            >
-                                <ArrowRight className="h-4 w-4" />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setPage(totalPages)}
-                                disabled={page === totalPages}
-                                className="cursor-pointer rounded-lg border border-[#E4BEB9]/30 px-2.5 py-1.5 text-[#FFF4D7] disabled:cursor-not-allowed disabled:opacity-50"
-                                aria-label="Last page"
-                            >
-                                <ChevronsRight className="h-4 w-4" />
-                            </button>
-                        </div>
+                        <DataTablePagination
+                            page={page}
+                            totalPages={totalPages}
+                            onFirst={() => setPage(1)}
+                            onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
+                            onNext={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                            onLast={() => setPage(totalPages)}
+                        />
                     </div>
                 </section>
             </div>

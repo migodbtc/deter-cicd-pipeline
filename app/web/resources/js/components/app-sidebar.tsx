@@ -5,6 +5,7 @@ import {
     Import,
     LayoutGrid,
     Sparkles,
+    UserCog,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
@@ -33,6 +34,11 @@ const mainNavItems: NavItem[] = [
         title: 'Accounts',
         href: '/dash/accounts',
         icon: Users,
+    },
+    {
+        title: 'Permissions',
+        href: '/dash/permissions',
+        icon: UserCog,
     },
     {
         title: 'Sanitize',

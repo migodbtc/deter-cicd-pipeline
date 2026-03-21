@@ -91,6 +91,101 @@ export default function Profile({
                                     />
                                 </div>
 
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="birthday">Birthday</Label>
+
+                                        <Input
+                                            id="birthday"
+                                            type="date"
+                                            className="mt-1 block w-full"
+                                            defaultValue=""
+                                            name="birthday"
+                                            placeholder="YYYY-MM-DD"
+                                        />
+
+                                        <InputError
+                                            className="mt-2"
+                                            message={errors.birthday}
+                                        />
+                                    </div>
+
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="sex">Sex</Label>
+
+                                        <select
+                                            id="sex"
+                                            name="sex"
+                                            defaultValue=""
+                                            className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                        >
+                                            <option value="">Select sex</option>
+                                            <option value="female">Female</option>
+                                            <option value="male">Male</option>
+                                            <option value="prefer_not_to_say">Prefer not to say</option>
+                                        </select>
+
+                                        <InputError
+                                            className="mt-2"
+                                            message={errors.sex}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="contact_number">Contact number</Label>
+
+                                        <Input
+                                            id="contact_number"
+                                            className="mt-1 block w-full"
+                                            defaultValue=""
+                                            name="contact_number"
+                                            autoComplete="tel"
+                                            placeholder="09XXXXXXXXX"
+                                        />
+
+                                        <InputError
+                                            className="mt-2"
+                                            message={errors.contact_number}
+                                        />
+                                    </div>
+
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="position">Position in company</Label>
+
+                                        <Input
+                                            id="position"
+                                            className="mt-1 block w-full"
+                                            defaultValue=""
+                                            name="position"
+                                            placeholder="e.g. Data Analyst"
+                                        />
+
+                                        <InputError
+                                            className="mt-2"
+                                            message={errors.position}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="address">Address</Label>
+
+                                    <Input
+                                        id="address"
+                                        className="mt-1 block w-full"
+                                        defaultValue=""
+                                        name="address"
+                                        placeholder="Street, Barangay, City"
+                                    />
+
+                                    <InputError
+                                        className="mt-2"
+                                        message={errors.address}
+                                    />
+                                </div>
+
                                 {mustVerifyEmail &&
                                     auth.user.email_verified_at === null && (
                                         <div>
