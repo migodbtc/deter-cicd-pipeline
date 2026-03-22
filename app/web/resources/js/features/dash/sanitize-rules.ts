@@ -4,9 +4,10 @@ import {
     Eraser,
     Scissors,
     Type,
-    UserCog,
-    type LucideIcon,
+    UserCog
+    
 } from 'lucide-react';
+import type {LucideIcon} from 'lucide-react';
 
 export type CleaningRule = {
     id: string;
@@ -87,6 +88,7 @@ export function collectCleaningTelemetry(rows: CleaningTelemetryRow[]): Cleaning
         }
 
         const departmentKey = dept.toLowerCase();
+
         if (departmentKey && departmentCanonicalMap[departmentKey] && dept !== departmentCanonicalMap[departmentKey]) {
             departmentNormalizationRows += 1;
         }

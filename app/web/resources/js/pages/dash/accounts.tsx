@@ -14,12 +14,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import DashLoadingPanel from '@/components/dash-loading-panel';
-import DevToolOverlay from '@/components/dev-tool-overlay';
 import DataTablePagination from '@/components/data-table-pagination';
+import DevToolOverlay from '@/components/dev-tool-overlay';
+import { hasDepartmentAlias, isA1StudentCandidate, maskPassword } from '@/features/dash/accounts-utils';
 import { fetchDashPage } from '@/features/dash/api';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
-import { hasDepartmentAlias, isA1StudentCandidate, maskPassword } from '@/features/dash/accounts-utils';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -95,6 +95,7 @@ export default function Accounts() {
             setDbRows([]);
             setIsLoading(false);
             setLoadError(null);
+
             return () => {
                 cancelled = true;
             };

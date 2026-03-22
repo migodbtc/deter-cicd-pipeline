@@ -20,6 +20,7 @@ function buildQuery(params: Record<string, QueryValue>): string {
     }
 
     const queryString = query.toString();
+
     return queryString ? `?${queryString}` : '';
 }
 
@@ -34,6 +35,7 @@ export async function fetchDashPage<T>(
 
     if (!response.ok) {
         const details = await readResponseError(response);
+
         throw new Error(details || `Failed to fetch ${path}: ${response.status}`);
     }
 
@@ -75,6 +77,25 @@ function getCsrfToken(): string {
     return token ?? '';
 }
 
+function getXsrfCookieToken(): string {
+    const cookie = document.cookie
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('XSRF-TOKEN='));
+
+    if (!cookie) {
+        return '';
+    }
+
+    const raw = cookie.slice('XSRF-TOKEN='.length);
+
+    try {
+        return decodeURIComponent(raw);
+    } catch {
+        return raw;
+    }
+}
+
 type MutationBody = Record<string, unknown> | FormData | undefined;
 
 export async function mutateDashData<TResponse, TBody extends MutationBody = undefined>(
@@ -83,14 +104,17 @@ export async function mutateDashData<TResponse, TBody extends MutationBody = und
     body?: TBody,
 ): Promise<TResponse> {
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    const csrfToken = getCsrfToken();
+    const xsrfToken = getXsrfCookieToken();
 
     const response = await fetch(path, {
         method,
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
-            'X-CSRF-TOKEN': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest',
+            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+            ...(xsrfToken ? { 'X-XSRF-TOKEN': xsrfToken } : {}),
             ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         },
         body: body
@@ -102,6 +126,7 @@ export async function mutateDashData<TResponse, TBody extends MutationBody = und
 
     if (!response.ok) {
         const details = await readResponseError(response);
+
         throw new Error(details || `Failed to mutate ${path}: ${response.status}`);
     }
 
@@ -129,6 +154,7 @@ async function readResponseError(response: Response): Promise<string> {
         }
 
         const text = await response.text();
+
         return text.trim();
     } catch {
         return '';

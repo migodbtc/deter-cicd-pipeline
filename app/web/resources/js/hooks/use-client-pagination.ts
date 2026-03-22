@@ -9,6 +9,7 @@ export function useClientPagination<T>(items: T[], pageSize = 10) {
 
     const pageRows = useMemo(() => {
         const start = (page - 1) * pageSize;
+
         return items.slice(start, start + pageSize);
     }, [items, page, pageSize]);
 

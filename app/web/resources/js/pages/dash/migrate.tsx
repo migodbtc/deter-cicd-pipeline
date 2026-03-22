@@ -2,9 +2,9 @@ import { Head } from '@inertiajs/react';
 import { AlertTriangle, Archive, Download, FileUp, FileWarning, LoaderCircle, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import DashLoadingPanel from '@/components/dash-loading-panel';
-import DashToastStack, { type DashToast } from '@/components/dash-toast-stack';
+import DashToastStack from '@/components/dash-toast-stack';
+import type {DashToast} from '@/components/dash-toast-stack';
 import DevToolOverlay from '@/components/dev-tool-overlay';
-import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import {
     Dialog,
     DialogContent,
@@ -13,6 +13,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
@@ -68,6 +69,7 @@ type CsvPreviewMetrics = {
 
 function detectDelimiter(line: string): string {
     const sample = line.trim();
+
     if (!sample) {
         return ',';
     }
@@ -78,6 +80,7 @@ function detectDelimiter(line: string): string {
 
     for (const candidate of candidates) {
         const count = sample.split(candidate).length - 1;
+
         if (count > score) {
             score = count;
             best = candidate;
@@ -104,6 +107,7 @@ function parseDelimitedLine(line: string, delimiter: string): string[] {
             } else {
                 inQuotes = !inQuotes;
             }
+
             continue;
         }
 
@@ -117,6 +121,7 @@ function parseDelimitedLine(line: string, delimiter: string): string[] {
     }
 
     values.push(current.trim());
+
     return values;
 }
 
@@ -312,6 +317,7 @@ export default function Migrate() {
             setLoadError('Please choose a .csv file before importing.');
             pushToast('error', 'Choose a CSV file first before importing.');
             setImporting(false);
+
             return;
         }
 
@@ -604,6 +610,7 @@ export default function Migrate() {
                                             departmentConsistency: 0,
                                             missingFieldCompletion: 0,
                                         });
+
                                         return;
                                     }
 
@@ -656,11 +663,13 @@ export default function Migrate() {
 
                                             for (const row of dataRows) {
                                                 const isComplete = requiredIndices.every((i) => (row[i] ?? '').trim() !== '');
+
                                                 if (isComplete) {
                                                     completedRows += 1;
                                                 }
 
                                                 const department = departmentIndex >= 0 ? (row[departmentIndex] ?? '').toLowerCase() : '';
+
                                                 if (department && knownDepartmentValues.has(department)) {
                                                     consistentDepartments += 1;
                                                 }

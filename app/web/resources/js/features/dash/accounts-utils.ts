@@ -10,6 +10,7 @@ export function looksLikeStudent(record: { title: string; licenses: string }) {
 
 export function isA1StudentCandidate(record: { title: string; licenses: string }) {
     const license = record.licenses.toLowerCase();
+
     return looksLikeStudent(record) && license.includes('a1 for students');
 }
 

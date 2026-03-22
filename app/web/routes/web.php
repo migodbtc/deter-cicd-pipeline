@@ -11,15 +11,17 @@ Route::inertia('/', 'welcome', [
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dash/dashboard')->name('dashboard');
     Route::inertia('dash/accounts', 'dash/accounts')->name('dash.accounts');
-    Route::inertia('dash/permissions', 'dash/permissions')->name('dash.permissions');
     Route::inertia('dash/sanitize', 'dash/sanitize')->name('dash.sanitize');
     Route::inertia('dash/migrate', 'dash/migrate')->name('dash.migrate');
+
+    Route::middleware('superadmin')->group(function () {
+        Route::inertia('dash/permissions', 'dash/permissions')->name('dash.permissions');
+    });
 
     Route::prefix('dash/data')->name('dash.data.')->group(function () {
         Route::get('csv-schema', [DashDataController::class, 'csvSchema'])->name('csv-schema');
         Route::get('analytics-summary', [DashDataController::class, 'analyticsSummary'])->name('analytics-summary');
         Route::get('accounts', [DashDataController::class, 'accounts'])->name('accounts');
-        Route::get('permissions', [DashDataController::class, 'permissions'])->name('permissions');
         Route::get('archives', [DashDataController::class, 'archives'])->name('archives');
         Route::get('archives/export', [DashDataController::class, 'exportArchive'])->name('archives.export');
         Route::get('sanitize-runs', [DashDataController::class, 'sanitizeRuns'])->name('sanitize-runs');
@@ -31,8 +33,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('sanitize-runs.cleaning.complete');
         Route::patch('sanitize-runs/{sanitizeOperationRun}/cleaning/cancel', [DashDataController::class, 'cancelCleaningRun'])
             ->name('sanitize-runs.cleaning.cancel');
-        Route::patch('permissions/{permissionRequest}/approve', [DashDataController::class, 'approvePermissionRequest'])
-            ->name('permissions.approve');
+        Route::middleware('superadmin')->group(function () {
+            Route::get('permissions', [DashDataController::class, 'permissions'])->name('permissions');
+            Route::patch('permissions/{permissionRequest}/approve', [DashDataController::class, 'approvePermissionRequest'])
+                ->name('permissions.approve');
+        });
     });
 });
 

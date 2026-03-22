@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
     FolderGit2,
@@ -22,35 +22,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import type { NavItem } from '@/types';
-
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: LayoutGrid,
-    },
-    {
-        title: 'Accounts',
-        href: '/dash/accounts',
-        icon: Users,
-    },
-    {
-        title: 'Permissions',
-        href: '/dash/permissions',
-        icon: UserCog,
-    },
-    {
-        title: 'Sanitize',
-        href: '/dash/sanitize',
-        icon: Sparkles,
-    },
-    {
-        title: 'Migrate',
-        href: '/dash/migrate',
-        icon: Import,
-    },
-];
+import type { Auth, NavItem } from '@/types';
 
 const footerNavItems: NavItem[] = [
     {
@@ -66,6 +38,41 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
+    const { auth } = usePage<{ auth: Auth }>().props;
+    const isSuperadmin = auth.user.role === 'superadmin';
+
+    const mainNavItems: NavItem[] = [
+        {
+            title: 'Dashboard',
+            href: dashboard(),
+            icon: LayoutGrid,
+        },
+        {
+            title: 'Accounts',
+            href: '/dash/accounts',
+            icon: Users,
+        },
+        ...(isSuperadmin
+            ? [
+                {
+                    title: 'Permissions',
+                    href: '/dash/permissions',
+                    icon: UserCog,
+                },
+            ]
+            : []),
+        {
+            title: 'Sanitize',
+            href: '/dash/sanitize',
+            icon: Sparkles,
+        },
+        {
+            title: 'Migrate',
+            href: '/dash/migrate',
+            icon: Import,
+        },
+    ];
+
     return (
         <Sidebar
             collapsible="icon"

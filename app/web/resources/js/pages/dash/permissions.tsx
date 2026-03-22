@@ -14,7 +14,6 @@ import { useEffect, useMemo, useState } from 'react';
 import DashLoadingPanel from '@/components/dash-loading-panel';
 import DataTablePagination from '@/components/data-table-pagination';
 import DevToolOverlay from '@/components/dev-tool-overlay';
-import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import {
     Dialog,
     DialogContent,
@@ -23,6 +22,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import AppLayout from '@/layouts/app-layout';
 import type { Auth, BreadcrumbItem } from '@/types';
 
@@ -81,6 +81,7 @@ function formatDateOnly(value: string | null): string {
     }
 
     const normalized = value.slice(0, 10);
+
     return normalized || 'N/A';
 }
 
@@ -113,6 +114,7 @@ export default function Permissions() {
             setLoadError(null);
             setTotalRows(0);
             setTotalPages(1);
+
             return () => {
                 cancelled = true;
             };

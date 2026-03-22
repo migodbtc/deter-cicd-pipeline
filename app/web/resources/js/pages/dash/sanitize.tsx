@@ -9,7 +9,6 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import DashLoadingPanel from '@/components/dash-loading-panel';
 import DevToolOverlay from '@/components/dev-tool-overlay';
-import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import {
     Dialog,
     DialogContent,
@@ -18,13 +17,15 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import AppLayout from '@/layouts/app-layout';
+import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import {
     buildCleaningRules,
-    collectCleaningTelemetry,
-    type CleaningRule,
-    type CleaningTelemetryRow,
+    collectCleaningTelemetry
+    
+    
 } from '@/features/dash/sanitize-rules';
+import type {CleaningRule, CleaningTelemetryRow} from '@/features/dash/sanitize-rules';
+import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -88,11 +89,11 @@ export default function Sanitize() {
     const [telemetryRows, setTelemetryRows] = useState<CleaningTelemetryRow[]>([]);
 
     const [selectedRules, setSelectedRules] = useState<Record<string, boolean>>({
-        nameCasing: true,
-        departmentNormalization: true,
-        licenseSplitSort: true,
-        nullTitleDepartment: true,
-        displayNameGarbageDrop: true,
+        nameCasing: false,
+        departmentNormalization: false,
+        licenseSplitSort: false,
+        nullTitleDepartment: false,
+        displayNameGarbageDrop: false,
         upnPrefixExtract: false,
     });
 
@@ -142,9 +143,11 @@ export default function Sanitize() {
 
                     setSelectedRules((prev) => {
                         const next = { ...prev };
+
                         for (const key of Object.keys(next)) {
                             next[key] = completedSet.has(key);
                         }
+
                         return next;
                     });
                     setCleaningFinished(true);
@@ -199,6 +202,7 @@ export default function Sanitize() {
                     setCleaningRunning(true);
                     setCleaningProgress(0);
                     setCleaningSeconds(0);
+
                     return 0;
                 }
 
@@ -219,6 +223,7 @@ export default function Sanitize() {
         const progressTimer = setInterval(() => {
             setCleaningProgress((prev) => {
                 const next = Math.min(100, prev + 5);
+
                 if (next === 100) {
                     setCleaningRunning(false);
                     setCleaningFinished(true);
@@ -227,6 +232,7 @@ export default function Sanitize() {
                         void mutateDashData(`/dash/data/sanitize-runs/${cleaningRunId}/cleaning/complete`, 'PATCH');
                     }
                 }
+
                 return next;
             });
         }, 450);
@@ -249,9 +255,11 @@ export default function Sanitize() {
         const progressTimer = setInterval(() => {
             setResetProgress((prev) => {
                 const next = Math.min(100, prev + 7);
+
                 if (next === 100) {
                     setResetRunning(false);
                 }
+
                 return next;
             });
         }, 420);
@@ -302,12 +310,14 @@ export default function Sanitize() {
             setCleaningProgress(0);
             setCleaningSeconds(0);
             setCleaningRunId(null);
+
             return;
         }
 
         if (cleaningSeconds > 5) {
             return;
         }
+
         setCleaningRunning(false);
         setCleaningProgress(0);
         setCleaningSeconds(0);
@@ -323,6 +333,7 @@ export default function Sanitize() {
         if (resetSeconds > 5) {
             return;
         }
+
         setResetRunning(false);
         setResetProgress(0);
         setResetSeconds(0);
@@ -425,7 +436,7 @@ export default function Sanitize() {
                             <div className="mt-4 grid gap-3">
                                 {cleaningRules.map((rule) => {
                                     const checked = selectedRules[rule.id] ?? false;
-                                    const completed = rule.completed || (cleaningFinished && checked);
+                                    const completed = (simulateAlreadyClean || cleaningFinished) && checked;
                                     const disabled = completed;
                                     const RuleIcon = rule.icon;
 

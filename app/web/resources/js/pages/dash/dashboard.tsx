@@ -16,6 +16,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 export default function Dashboard() {
     const { auth } = usePage().props;
+    const isSuperadmin = auth.user.role === 'superadmin';
     const [stats, setStats] = useState({
         accounts: 0,
         pendingPermissions: 0,
@@ -39,7 +40,9 @@ export default function Dashboard() {
 
         Promise.all([
             fetchDashPage('/dash/data/accounts', { per_page: 1 }),
-            fetchDashPage('/dash/data/permissions', { per_page: 1, status: 'pending' }),
+            isSuperadmin
+                ? fetchDashPage('/dash/data/permissions', { per_page: 1, status: 'pending' })
+                : Promise.resolve({ total: 0 }),
             fetchDashPage('/dash/data/archives', { per_page: 1 }),
             fetchDashPage('/dash/data/sanitize-runs', { per_page: 1 }),
             fetch('/dash/data/analytics-summary', {
@@ -87,7 +90,7 @@ export default function Dashboard() {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [isSuperadmin]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
