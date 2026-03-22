@@ -29,13 +29,42 @@ export async function fetchDashPage<T>(
 ): Promise<PaginatedResponse<T>> {
     const response = await fetch(`${path}${buildQuery(params)}`, {
         headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
     });
 
     if (!response.ok) {
-        throw new Error(`Failed to fetch ${path}: ${response.status}`);
+        const details = await readResponseError(response);
+        throw new Error(details || `Failed to fetch ${path}: ${response.status}`);
     }
 
     return response.json() as Promise<PaginatedResponse<T>>;
+}
+
+export async function fetchDashAllPages<T>(
+    path: string,
+    params: Record<string, QueryValue> = {},
+): Promise<T[]> {
+    const perPage = Number(params.per_page ?? 100);
+    let page = 1;
+    const all: T[] = [];
+
+    while (true) {
+        const payload = await fetchDashPage<T>(path, {
+            ...params,
+            per_page: perPage,
+            page,
+        });
+
+        all.push(...payload.data);
+
+        if (payload.current_page >= payload.last_page) {
+            break;
+        }
+
+        page += 1;
+    }
+
+    return all;
 }
 
 function getCsrfToken(): string {
@@ -57,6 +86,7 @@ export async function mutateDashData<TResponse, TBody extends MutationBody = und
 
     const response = await fetch(path, {
         method,
+        credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
             'X-CSRF-TOKEN': getCsrfToken(),
@@ -71,8 +101,36 @@ export async function mutateDashData<TResponse, TBody extends MutationBody = und
     });
 
     if (!response.ok) {
-        throw new Error(`Failed to mutate ${path}: ${response.status}`);
+        const details = await readResponseError(response);
+        throw new Error(details || `Failed to mutate ${path}: ${response.status}`);
     }
 
     return response.json() as Promise<TResponse>;
+}
+
+async function readResponseError(response: Response): Promise<string> {
+    const contentType = response.headers.get('content-type') ?? '';
+
+    try {
+        if (contentType.includes('application/json')) {
+            const payload = (await response.json()) as {
+                message?: string;
+                errors?: Record<string, string[] | string>;
+            };
+
+            const fieldErrors = payload.errors
+                ? Object.values(payload.errors)
+                      .flatMap((value) => (Array.isArray(value) ? value : [value]))
+                      .filter(Boolean)
+                      .join(' ')
+                : '';
+
+            return [payload.message, fieldErrors].filter(Boolean).join(' ').trim();
+        }
+
+        const text = await response.text();
+        return text.trim();
+    } catch {
+        return '';
+    }
 }

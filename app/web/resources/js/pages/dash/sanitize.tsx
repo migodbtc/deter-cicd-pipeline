@@ -76,6 +76,7 @@ export default function Sanitize() {
     const [cleaningRunning, setCleaningRunning] = useState(false);
     const [cleaningProgress, setCleaningProgress] = useState(0);
     const [cleaningSeconds, setCleaningSeconds] = useState(0);
+    const [cleaningLockoutRemaining, setCleaningLockoutRemaining] = useState(0);
     const [cleaningFinished, setCleaningFinished] = useState(false);
 
     const [resetUpn, setResetUpn] = useState('');
@@ -143,6 +144,29 @@ export default function Sanitize() {
     );
 
     useEffect(() => {
+        if (cleaningLockoutRemaining <= 0) {
+            return;
+        }
+
+        const timer = setInterval(() => {
+            setCleaningLockoutRemaining((prev) => {
+                if (prev <= 1) {
+                    setCleaningRunning(true);
+                    setCleaningProgress(0);
+                    setCleaningSeconds(0);
+                    return 0;
+                }
+
+                return prev - 1;
+            });
+        }, 1000);
+
+        return () => {
+            clearInterval(timer);
+        };
+    }, [cleaningLockoutRemaining]);
+
+    useEffect(() => {
         if (!cleaningRunning) {
             return;
         }
@@ -195,13 +219,22 @@ export default function Sanitize() {
 
     const startCleaning = () => {
         setShowConfirm(false);
-        setCleaningRunning(true);
+        setCleaningRunning(false);
         setCleaningProgress(0);
         setCleaningSeconds(0);
         setCleaningFinished(false);
+        setCleaningLockoutRemaining(5);
     };
 
     const cancelCleaning = () => {
+        if (cleaningLockoutRemaining > 0) {
+            setCleaningLockoutRemaining(0);
+            setCleaningRunning(false);
+            setCleaningProgress(0);
+            setCleaningSeconds(0);
+            return;
+        }
+
         if (cleaningSeconds > 5) {
             return;
         }
@@ -284,6 +317,14 @@ export default function Sanitize() {
                         {loadError}
                     </section>
                 )}
+                {cleaningFinished && (
+                    <section className="rounded-xl border border-[#5BA35B]/65 bg-[#17311E]/40 px-4 py-3 text-sm text-[#FFF4D7]">
+                        <p className="inline-flex items-center gap-2">
+                            <CheckCircle2 className="h-4 w-4 text-[#5BA35B]" />
+                            Cleaning cycle finished. Selected rules are now marked as completed.
+                        </p>
+                    </section>
+                )}
                 <section className="rounded-2xl border border-[#E4BEB9]/20 bg-[#353436]/28 p-6 backdrop-blur-[15px] sm:p-7">
                     <p className="text-[11px] uppercase tracking-[0.14em] text-[#E4BEB9]">Sanitize Operations</p>
                     <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#FFF4D7] sm:text-3xl">
@@ -297,19 +338,29 @@ export default function Sanitize() {
                 <section className="grid gap-4 lg:grid-cols-2">
                     <article className="rounded-2xl border border-[#E4BEB9]/25 bg-[#353436]/22 p-5 backdrop-blur-lg sm:p-6">
                         <h2 className="text-lg font-semibold text-[#FFF4D7]">Cleaning</h2>
+                        <p className="mt-1 text-xs text-[#E4BEB9]">
+                            Clean {telemetryRows.length} records with selected parameters:
+                            {' '}
+                            {Object.entries(selectedRules)
+                                .filter(([, enabled]) => enabled)
+                                .map(([id]) => cleaningRules.find((rule) => rule.id === id)?.label)
+                                .filter(Boolean)
+                                .join(', ') || 'No rule selected'}
+                        </p>
 
-                        {!cleaningRunning ? (
+                        {!cleaningRunning && cleaningLockoutRemaining === 0 ? (
                             <div className="mt-4 grid gap-3">
                                 {cleaningRules.map((rule) => {
                                     const checked = selectedRules[rule.id] ?? false;
-                                    const disabled = rule.completed;
+                                    const completed = rule.completed || (cleaningFinished && checked);
+                                    const disabled = completed;
                                     const RuleIcon = rule.icon;
 
                                     return (
                                         <label
                                             key={rule.id}
                                             className={`block rounded-xl p-4 ${
-                                                rule.completed
+                                                completed
                                                     ? 'border border-[#5BA35B]/65 bg-[#17311E]/40'
                                                     : 'border border-[#E4BEB9]/25 bg-[#1F1F22]/35'
                                             }`}
@@ -347,6 +398,25 @@ export default function Sanitize() {
                                     Start Cleaning
                                 </button>
                             </div>
+                        ) : cleaningLockoutRemaining > 0 ? (
+                            <div className="mt-4 rounded-xl border border-[#F5BB78]/35 bg-[#1F1F22]/40 p-4">
+                                <div className="flex flex-col gap-3">
+                                    <p className="flex items-center gap-2 text-sm text-[#FFF4D7]">
+                                        <LoaderCircle className="h-4 w-4 animate-spin text-[#F5BB78]" />
+                                        Lockout active. Cleaning starts in {cleaningLockoutRemaining}s.
+                                    </p>
+                                    <div>
+                                <button
+                                    type="button"
+                                    onClick={cancelCleaning}
+                                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-sm text-[#FFF4D7]"
+                                >
+                                    <Undo2 className="h-4 w-4" />
+                                    Cancel Before Start
+                                </button>
+                                    </div>
+                                </div>
+                            </div>
                         ) : (
                             <div className="mt-4 rounded-xl border border-[#F5BB78]/35 bg-[#1F1F22]/40 p-4">
                                 <p className="inline-flex items-center gap-2 text-sm text-[#FFF4D7]">
@@ -374,13 +444,6 @@ export default function Sanitize() {
                                     <Undo2 className="h-4 w-4" />
                                     Cancel Operation
                                 </button>
-                            </div>
-                        )}
-
-                        {cleaningFinished && (
-                            <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#5BA35B]/65 bg-[#17311E]/40 px-3 py-2 text-sm text-[#FFF4D7]">
-                                <CheckCircle2 className="h-4 w-4 text-[#5BA35B]" />
-                                Cleaning cycle finished for selected rules.
                             </div>
                         )}
                     </article>

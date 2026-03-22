@@ -17,7 +17,6 @@ import DashLoadingPanel from '@/components/dash-loading-panel';
 import DevToolOverlay from '@/components/dev-tool-overlay';
 import DataTablePagination from '@/components/data-table-pagination';
 import { fetchDashPage } from '@/features/dash/api';
-import { useClientPagination } from '@/hooks/use-client-pagination';
 import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 import { hasDepartmentAlias, isA1StudentCandidate, maskPassword } from '@/features/dash/accounts-utils';
@@ -59,6 +58,9 @@ type AccountRow = {
     risky: boolean;
     blocked: boolean;
     isDuplicate: boolean;
+    incomplete: boolean;
+    departmentAlias: boolean;
+    upgradeCandidate: boolean;
 };
 
 const tabLabels: Record<TabKey, string> = {
@@ -79,6 +81,9 @@ export default function Accounts() {
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [simulateCleanedData, setSimulateCleanedData] = useState(false);
     const [dbRows, setDbRows] = useState<AccountRow[]>([]);
+    const [page, setPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalRows, setTotalRows] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -97,28 +102,65 @@ export default function Accounts() {
         setIsLoading(true);
         setLoadError(null);
 
-        fetchDashPage<AccountRecordApi>('/dash/data/accounts', { per_page: 500 })
+        fetchDashPage<AccountRecordApi>('/dash/data/accounts', {
+            per_page: 10,
+            page,
+            tab: activeTab,
+            search,
+            department: departmentFilter,
+            title: titleFilter,
+            license: licenseFilter,
+        })
             .then((payload) => {
                 if (cancelled) {
                     return;
                 }
 
-                const mapped = payload.data.map((row) => ({
-                    id: row.id,
-                    displayName: row.display_name ?? '',
-                    userPrincipalName: row.user_principal_name ?? '',
-                    firstName: row.first_name ?? '',
-                    lastName: row.last_name ?? '',
-                    title: row.title ?? '',
-                    department: row.department ?? '',
-                    licenses: row.licenses ?? '',
-                    password: row.password ?? '',
-                    risky: Boolean(row.risk_flag),
-                    blocked: Boolean(row.blocked),
-                    isDuplicate: Boolean(row.is_duplicate),
-                }));
+                const mapped = payload.data.map((row) => {
+                    const displayName = row.display_name ?? '';
+                    const userPrincipalName = row.user_principal_name ?? '';
+                    const firstName = row.first_name ?? '';
+                    const lastName = row.last_name ?? '';
+                    const title = row.title ?? '';
+                    const department = row.department ?? '';
+                    const licenses = row.licenses ?? '';
+                    const incomplete =
+                        !displayName.trim() ||
+                        !userPrincipalName.trim() ||
+                        !firstName.trim() ||
+                        !lastName.trim() ||
+                        !title.trim() ||
+                        !department.trim() ||
+                        !licenses.trim();
+
+                    const departmentAlias = hasDepartmentAlias(department);
+                    const rowBase = {
+                        id: row.id,
+                        displayName,
+                        userPrincipalName,
+                        firstName,
+                        lastName,
+                        title,
+                        department,
+                        licenses,
+                        password: row.password ?? '',
+                        risky: Boolean(row.risk_flag),
+                        blocked: Boolean(row.blocked),
+                        isDuplicate: Boolean(row.is_duplicate),
+                        incomplete,
+                        departmentAlias,
+                        upgradeCandidate: false,
+                    };
+
+                    return {
+                        ...rowBase,
+                        upgradeCandidate: isA1StudentCandidate(rowBase),
+                    };
+                });
 
                 setDbRows(mapped);
+                setTotalPages(Math.max(1, payload.last_page));
+                setTotalRows(payload.total);
                 setIsLoading(false);
             })
             .catch(() => {
@@ -127,6 +169,8 @@ export default function Accounts() {
                 }
 
                 setDbRows([]);
+                setTotalPages(1);
+                setTotalRows(0);
                 setLoadError('Failed to load account records from the database.');
                 setIsLoading(false);
             });
@@ -134,115 +178,48 @@ export default function Accounts() {
         return () => {
             cancelled = true;
         };
-    }, [simulateNoData]);
+    }, [
+        activeTab,
+        departmentFilter,
+        licenseFilter,
+        page,
+        search,
+        simulateNoData,
+        titleFilter,
+    ]);
 
     const rawData = simulateNoData ? [] : dbRows;
 
-    const normalizedData = useMemo(() => {
-        return rawData.map((row) => {
-            const incomplete =
-                !row.displayName.trim() ||
-                !row.userPrincipalName.trim() ||
-                !row.firstName.trim() ||
-                !row.lastName.trim() ||
-                !row.title.trim() ||
-                !row.department.trim() ||
-                !row.licenses.trim();
-
-            const departmentAlias = hasDepartmentAlias(row.department);
-
-            return {
-                ...row,
-                incomplete,
-                departmentAlias,
-                risky: simulateCleanedData ? false : row.risky,
-                blocked: simulateCleanedData ? false : row.blocked,
-            };
-        });
+    const decorated = useMemo(() => {
+        return rawData.map((row) => ({
+            ...row,
+            risky: simulateCleanedData ? false : row.risky,
+            blocked: simulateCleanedData ? false : row.blocked,
+            duplicate: row.isDuplicate,
+        }));
     }, [rawData, simulateCleanedData]);
 
-    const duplicateKeys = useMemo(() => {
-        const index = new Map<string, number>();
-
-        normalizedData.forEach((row) => {
-            const key = `${row.displayName.toLowerCase().trim()}::${row.firstName.toLowerCase().trim()}::${row.lastName.toLowerCase().trim()}`;
-            index.set(key, (index.get(key) ?? 0) + 1);
-        });
-
-        return index;
-    }, [normalizedData]);
-
-    const decorated = useMemo(() => {
-        return normalizedData.map((row) => {
-            const duplicateKey = `${row.displayName.toLowerCase().trim()}::${row.firstName.toLowerCase().trim()}::${row.lastName.toLowerCase().trim()}`;
-            const duplicate = (duplicateKeys.get(duplicateKey) ?? 0) > 1;
-            const upgradeCandidate = isA1StudentCandidate(row);
-
-            return {
-                ...row,
-                duplicate: row.isDuplicate || duplicate,
-                upgradeCandidate,
-            };
-        });
-    }, [duplicateKeys, normalizedData]);
-
-    const filteredByTab = useMemo(() => {
-        if (activeTab === 'licenses') {
-            return decorated.filter((row) => row.licenses.toLowerCase().includes('office 365'));
-        }
-
-        if (activeTab === 'anomalies') {
-            return decorated.filter((row) => row.risky || row.blocked);
-        }
-
-        if (activeTab === 'duplicates') {
-            return decorated.filter((row) => row.duplicate || row.blocked);
-        }
-
-        return decorated;
-    }, [activeTab, decorated]);
-
     const departments = useMemo(
-        () => ['all', ...new Set(filteredByTab.map((row) => row.department || 'Unknown'))],
-        [filteredByTab],
+        () => ['all', ...new Set(rawData.map((row) => row.department || 'Unknown'))],
+        [rawData],
     );
 
     const titles = useMemo(
-        () => ['all', ...new Set(filteredByTab.map((row) => row.title || 'Unknown'))],
-        [filteredByTab],
+        () => ['all', ...new Set(rawData.map((row) => row.title || 'Unknown'))],
+        [rawData],
     );
 
     const licenseKinds = ['all', 'A1', 'A3', 'Power Automate', 'Power Apps', 'Fabric'];
 
-    const searched = useMemo(() => {
-        return filteredByTab.filter((row) => {
-            const text = `${row.displayName} ${row.userPrincipalName}`.toLowerCase();
-            const matchesSearch = text.includes(search.toLowerCase());
-            const matchesDepartment =
-                departmentFilter === 'all' ||
-                (row.department || 'Unknown').toLowerCase() === departmentFilter.toLowerCase();
-            const matchesTitle =
-                titleFilter === 'all' || (row.title || 'Unknown').toLowerCase() === titleFilter.toLowerCase();
-            const matchesLicense =
-                licenseFilter === 'all' || row.licenses.toLowerCase().includes(licenseFilter.toLowerCase());
+    const pageRows = decorated;
 
-            return matchesSearch && matchesDepartment && matchesTitle && matchesLicense;
-        });
-    }, [departmentFilter, filteredByTab, licenseFilter, search, titleFilter]);
-
-    const {
-        page,
-        totalPages,
-        pageRows,
-        setPage,
-        toFirstPage,
-        toPreviousPage,
-        toNextPage,
-        toLastPage,
-    } = useClientPagination(searched, 10);
+    const toFirstPage = () => setPage(1);
+    const toPreviousPage = () => setPage((prev) => Math.max(1, prev - 1));
+    const toNextPage = () => setPage((prev) => Math.min(totalPages, prev + 1));
+    const toLastPage = () => setPage(totalPages);
 
     const metrics = useMemo(() => {
-        const total = decorated.length;
+        const total = totalRows;
         const upgradeCandidates = decorated.filter((row) => row.upgradeCandidate).length;
         const risky = decorated.filter((row) => row.risky).length;
         const duplicates = decorated.filter((row) => row.duplicate).length;
@@ -401,7 +378,7 @@ export default function Accounts() {
                                 value={search}
                                 onChange={(event) => {
                                     setSearch(event.target.value);
-                                    toFirstPage();
+                                    setPage(1);
                                 }}
                                 placeholder="Search display name or UPN"
                                 className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 py-2 pr-3 pl-9 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
@@ -412,7 +389,7 @@ export default function Accounts() {
                             value={departmentFilter}
                             onChange={(event) => {
                                 setDepartmentFilter(event.target.value);
-                                toFirstPage();
+                                setPage(1);
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -427,7 +404,7 @@ export default function Accounts() {
                             value={licenseFilter}
                             onChange={(event) => {
                                 setLicenseFilter(event.target.value);
-                                toFirstPage();
+                                setPage(1);
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -442,7 +419,7 @@ export default function Accounts() {
                             value={titleFilter}
                             onChange={(event) => {
                                 setTitleFilter(event.target.value);
-                                toFirstPage();
+                                setPage(1);
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -549,7 +526,7 @@ export default function Accounts() {
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#E4BEB9]">
                         <p>
-                            Showing {pageRows.length} of {searched.length} rows in {tabLabels[activeTab]} tab
+                            Showing {pageRows.length} of {totalRows} rows in {tabLabels[activeTab]} tab
                         </p>
                         <DataTablePagination
                             page={page}

@@ -1,6 +1,9 @@
 import { Head, usePage } from '@inertiajs/react';
 import {
     BadgeCheck,
+    Eye,
+    EyeOff,
+    Info,
     LoaderCircle,
     Search,
     ShieldCheck,
@@ -12,9 +15,16 @@ import DashLoadingPanel from '@/components/dash-loading-panel';
 import DataTablePagination from '@/components/data-table-pagination';
 import DevToolOverlay from '@/components/dev-tool-overlay';
 import { fetchDashPage, mutateDashData } from '@/features/dash/api';
-import { useClientPagination } from '@/hooks/use-client-pagination';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
-import type { BreadcrumbItem } from '@/types';
+import type { Auth, BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -35,6 +45,9 @@ type PermissionRequestApi = {
     address: string | null;
     source_created_at: string | null;
     source_updated_at: string | null;
+    created_at: string;
+    updated_at: string;
+    account_password?: string | null;
 };
 
 type PermissionRow = {
@@ -48,6 +61,9 @@ type PermissionRow = {
     address: string;
     createdAt: string;
     updatedAt: string;
+    createdAtSystem: string;
+    updatedAtSystem: string;
+    accountPassword: string;
     approved: boolean;
 };
 
@@ -60,16 +76,22 @@ function formatDateTime(value: string | null): string {
 }
 
 export default function Permissions() {
-    const { auth } = usePage().props;
+    const { auth } = usePage<{ auth: Auth }>().props;
+    const isSuperadmin = auth.user.role === 'superadmin';
 
     const [search, setSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState<'all' | 'user' | 'admin'>('all');
     const [approvalFilter, setApprovalFilter] = useState<'pending' | 'approved'>('pending');
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [records, setRecords] = useState<PermissionRow[]>([]);
+    const [page, setPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalRows, setTotalRows] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [busyId, setBusyId] = useState<number | null>(null);
+    const [selectedRecord, setSelectedRecord] = useState<PermissionRow | null>(null);
+    const [showPassword, setShowPassword] = useState(false);
 
     const [approvalState, setApprovalState] = useState<Record<number, boolean>>({});
 
@@ -80,6 +102,8 @@ export default function Permissions() {
             setRecords([]);
             setIsLoading(false);
             setLoadError(null);
+            setTotalRows(0);
+            setTotalPages(1);
             return () => {
                 cancelled = true;
             };
@@ -88,7 +112,13 @@ export default function Permissions() {
         setIsLoading(true);
         setLoadError(null);
 
-        fetchDashPage<PermissionRequestApi>('/dash/data/permissions', { per_page: 500 })
+        fetchDashPage<PermissionRequestApi>('/dash/data/permissions', {
+            per_page: 10,
+            page,
+            search,
+            role: roleFilter,
+            status: approvalFilter,
+        })
             .then((payload) => {
                 if (cancelled) {
                     return;
@@ -107,10 +137,15 @@ export default function Permissions() {
                         address: row.address ?? 'N/A',
                         createdAt: formatDateTime(row.source_created_at),
                         updatedAt: formatDateTime(row.source_updated_at),
+                        createdAtSystem: formatDateTime(row.created_at),
+                        updatedAtSystem: formatDateTime(row.updated_at),
+                        accountPassword: row.account_password ?? 'N/A',
                         approved: row.status === 'approved',
                     }));
 
                 setRecords(mapped);
+                setTotalRows(payload.total);
+                setTotalPages(Math.max(1, payload.last_page));
                 setIsLoading(false);
             })
             .catch(() => {
@@ -119,6 +154,8 @@ export default function Permissions() {
                 }
 
                 setRecords([]);
+                setTotalRows(0);
+                setTotalPages(1);
                 setLoadError('Failed to load permission requests from the database.');
                 setIsLoading(false);
             });
@@ -126,7 +163,7 @@ export default function Permissions() {
         return () => {
             cancelled = true;
         };
-    }, [simulateNoData]);
+    }, [approvalFilter, page, roleFilter, search, simulateNoData]);
 
     const decorated = useMemo(() => {
         return records.map((row) => ({
@@ -134,27 +171,6 @@ export default function Permissions() {
             approved: approvalState[row.id] ?? row.approved,
         }));
     }, [approvalState, records]);
-
-    const filtered = useMemo(() => {
-        return decorated.filter((row) => {
-            const haystack = `${row.displayName} ${row.userPrincipalName} ${row.address}`.toLowerCase();
-            const searchMatch = haystack.includes(search.toLowerCase());
-            const roleMatch = roleFilter === 'all' ? true : row.role === roleFilter;
-            const approvalMatch = approvalFilter === 'approved' ? row.approved : !row.approved;
-            return searchMatch && roleMatch && approvalMatch;
-        });
-    }, [approvalFilter, decorated, roleFilter, search]);
-
-    const {
-        page,
-        totalPages,
-        pageRows,
-        setPage,
-        toFirstPage,
-        toPreviousPage,
-        toNextPage,
-        toLastPage,
-    } = useClientPagination(filtered, 10);
 
     const counters = useMemo(() => {
         const users = decorated.filter((row) => row.role === 'user').length;
@@ -177,8 +193,8 @@ export default function Permissions() {
 
                 setRecords((prev) => prev.map((row) => (row.id === id ? { ...row, approved: true } : row)));
             })
-            .catch(() => {
-                setLoadError('Failed to approve permission request. Please try again.');
+            .catch((error: unknown) => {
+                setLoadError(error instanceof Error && error.message ? error.message : 'Failed to approve permission request.');
             })
             .finally(() => {
                 setBusyId(null);
@@ -214,7 +230,7 @@ export default function Permissions() {
                         Superadmin approval flow for pending user and admin accounts.
                     </h1>
                     <p className="mt-2 text-sm text-[#E4BEB9]">
-                        Signed in as {auth.user.name}. Superadmin default account can approve pending principals.
+                        Signed in as {auth.user.name}. {isSuperadmin ? 'Superadmin access enabled.' : 'Admin access enabled.'}
                     </p>
                 </section>
 
@@ -222,22 +238,22 @@ export default function Permissions() {
                     <article className="rounded-lg border border-[#E4BEB9]/20 bg-[#1F1F22]/42 px-4 py-3 text-left">
                         <UserRoundCheck className="h-4 w-4 text-[#F5BB78]" />
                         <p className="mt-2 text-2xl font-semibold text-[#FFF4D7]">{counters.users}</p>
-                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Pending Users</p>
+                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Users On Page</p>
                     </article>
                     <article className="rounded-lg border border-[#E4BEB9]/20 bg-[#1F1F22]/42 px-4 py-3 text-left">
                         <UserCog className="h-4 w-4 text-[#F5BB78]" />
                         <p className="mt-2 text-2xl font-semibold text-[#FFF4D7]">{counters.admins}</p>
-                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Pending Admins</p>
+                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Admins On Page</p>
                     </article>
                     <article className="rounded-lg border border-[#E4BEB9]/20 bg-[#1F1F22]/42 px-4 py-3 text-left">
                         <BadgeCheck className="h-4 w-4 text-[#F5BB78]" />
                         <p className="mt-2 text-2xl font-semibold text-[#FFF4D7]">{counters.approved}</p>
-                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Approved</p>
+                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Approved On Page</p>
                     </article>
                     <article className="rounded-lg border border-[#E4BEB9]/20 bg-[#1F1F22]/42 px-4 py-3 text-left">
                         <ShieldCheck className="h-4 w-4 text-[#F5BB78]" />
-                        <p className="mt-2 text-2xl font-semibold text-[#FFF4D7]">{counters.pending}</p>
-                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Needs Approval</p>
+                        <p className="mt-2 text-2xl font-semibold text-[#FFF4D7]">{totalRows}</p>
+                        <p className="mt-1 text-[11px] uppercase tracking-[0.08em] text-[#E4BEB9]">Filtered Total</p>
                     </article>
                 </section>
 
@@ -249,7 +265,7 @@ export default function Permissions() {
                                 value={search}
                                 onChange={(event) => {
                                     setSearch(event.target.value);
-                                    toFirstPage();
+                                    setPage(1);
                                 }}
                                 placeholder="Search pending approvals"
                                 className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 py-2 pr-3 pl-9 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
@@ -260,7 +276,7 @@ export default function Permissions() {
                             value={roleFilter}
                             onChange={(event) => {
                                 setRoleFilter(event.target.value as 'all' | 'user' | 'admin');
-                                toFirstPage();
+                                setPage(1);
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -273,7 +289,7 @@ export default function Permissions() {
                             value={approvalFilter}
                             onChange={(event) => {
                                 setApprovalFilter(event.target.value as 'pending' | 'approved');
-                                toFirstPage();
+                                setPage(1);
                             }}
                             className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition focus:border-[#F5BB78]/60"
                         >
@@ -289,17 +305,11 @@ export default function Permissions() {
                                     <th className="px-4 py-3">Name</th>
                                     <th className="px-4 py-3">UPN</th>
                                     <th className="px-4 py-3">Role</th>
-                                    <th className="px-4 py-3">Birthday</th>
-                                    <th className="px-4 py-3">Sex</th>
-                                    <th className="px-4 py-3">Contact</th>
-                                    <th className="px-4 py-3">Address</th>
-                                    <th className="px-4 py-3">Created</th>
-                                    <th className="px-4 py-3">Updated</th>
-                                    <th className="px-4 py-3">Action</th>
+                                    <th className="px-4 py-3">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {pageRows.map((row) => (
+                                {decorated.map((row) => (
                                     <tr key={row.id} className="border-t border-[#E4BEB9]/15 text-[#FFF4D7]">
                                         <td className="px-4 py-3">{row.displayName}</td>
                                         <td className="px-4 py-3 text-[#E4BEB9]">{row.userPrincipalName}</td>
@@ -308,33 +318,40 @@ export default function Permissions() {
                                                 {row.role}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-3">{row.birthday}</td>
-                                        <td className="px-4 py-3">{row.sex}</td>
-                                        <td className="px-4 py-3">{row.contactNumber}</td>
-                                        <td className="px-4 py-3">{row.address}</td>
-                                        <td className="px-4 py-3 text-[#E4BEB9]">{row.createdAt}</td>
-                                        <td className="px-4 py-3 text-[#E4BEB9]">{row.updatedAt}</td>
                                         <td className="px-4 py-3">
-                                            {row.approved ? (
-                                                <span className="inline-flex items-center gap-1 rounded border border-[#5BA35B]/55 px-2 py-1 text-[10px] uppercase tracking-[0.08em] text-[#B8E4BD]">
-                                                    <BadgeCheck className="h-3 w-3" />
-                                                    Approved
-                                                </span>
-                                            ) : (
+                                            <div className="flex items-center gap-2">
                                                 <button
                                                     type="button"
-                                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E4BEB9]/35 px-2 py-1 text-[10px] uppercase tracking-[0.08em] text-[#FFF4D7] transition hover:border-[#F5BB78]/55 disabled:cursor-not-allowed disabled:opacity-60"
-                                                    onClick={() => approveRecord(row.id)}
-                                                    disabled={busyId === row.id}
+                                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E4BEB9]/35 px-2 py-1 text-[10px] uppercase tracking-[0.08em] text-[#FFF4D7] transition hover:border-[#F5BB78]/55"
+                                                    onClick={() => {
+                                                        setSelectedRecord(row);
+                                                        setShowPassword(false);
+                                                    }}
                                                 >
-                                                    {busyId === row.id ? (
-                                                        <LoaderCircle className="h-3 w-3 animate-spin" />
-                                                    ) : (
-                                                        <ShieldCheck className="h-3 w-3" />
-                                                    )}
-                                                    {busyId === row.id ? 'Approving' : 'Approve'}
+                                                    <Info className="h-3 w-3" />
+                                                    Info
                                                 </button>
-                                            )}
+                                                {row.approved ? (
+                                                    <span className="inline-flex items-center gap-1 rounded border border-[#5BA35B]/55 px-2 py-1 text-[10px] uppercase tracking-[0.08em] text-[#B8E4BD]">
+                                                        <BadgeCheck className="h-3 w-3" />
+                                                        Approved
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E4BEB9]/35 px-2 py-1 text-[10px] uppercase tracking-[0.08em] text-[#FFF4D7] transition hover:border-[#F5BB78]/55 disabled:cursor-not-allowed disabled:opacity-60"
+                                                        onClick={() => approveRecord(row.id)}
+                                                        disabled={busyId === row.id}
+                                                    >
+                                                        {busyId === row.id ? (
+                                                            <LoaderCircle className="h-3 w-3 animate-spin" />
+                                                        ) : (
+                                                            <ShieldCheck className="h-3 w-3" />
+                                                        )}
+                                                        {busyId === row.id ? 'Approving' : 'Approve'}
+                                                    </button>
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -344,19 +361,75 @@ export default function Permissions() {
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#E4BEB9]">
                         <p>
-                            Showing {pageRows.length} of {filtered.length} permission requests
+                            Showing {decorated.length} of {totalRows} permission requests
                         </p>
                         <DataTablePagination
                             page={page}
                             totalPages={totalPages}
-                            onFirst={toFirstPage}
-                            onPrev={toPreviousPage}
-                            onNext={toNextPage}
-                            onLast={toLastPage}
+                            onFirst={() => setPage(1)}
+                            onPrev={() => setPage((prev) => Math.max(1, prev - 1))}
+                            onNext={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                            onLast={() => setPage(totalPages)}
                         />
                     </div>
                 </section>
             </div>
+
+            <Dialog open={selectedRecord !== null} onOpenChange={(open) => (!open ? setSelectedRecord(null) : null)}>
+                <DialogContent className="border-[#E4BEB9]/25 bg-[#131314] text-[#FFF4D7]">
+                    <DialogHeader>
+                        <DialogTitle>Account Information</DialogTitle>
+                        <DialogDescription className="text-[#E4BEB9]">
+                            Full account metadata for {selectedRecord?.displayName ?? 'selected user'}.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {selectedRecord && (
+                        <div className="space-y-2 text-sm">
+                            <p><span className="text-[#E4BEB9]">Name:</span> {selectedRecord.displayName}</p>
+                            <p><span className="text-[#E4BEB9]">UPN:</span> {selectedRecord.userPrincipalName}</p>
+                            <p><span className="text-[#E4BEB9]">Role:</span> {selectedRecord.role}</p>
+                            <p><span className="text-[#E4BEB9]">Birthday:</span> {selectedRecord.birthday}</p>
+                            <p><span className="text-[#E4BEB9]">Sex:</span> {selectedRecord.sex}</p>
+                            <p><span className="text-[#E4BEB9]">Contact:</span> {selectedRecord.contactNumber}</p>
+                            <p><span className="text-[#E4BEB9]">Address:</span> {selectedRecord.address}</p>
+                            <p><span className="text-[#E4BEB9]">Source Created:</span> {selectedRecord.createdAt}</p>
+                            <p><span className="text-[#E4BEB9]">Source Updated:</span> {selectedRecord.updatedAt}</p>
+                            <p><span className="text-[#E4BEB9]">System Created:</span> {selectedRecord.createdAtSystem}</p>
+                            <p><span className="text-[#E4BEB9]">System Updated:</span> {selectedRecord.updatedAtSystem}</p>
+
+                            {isSuperadmin && (
+                                <div className="rounded-lg border border-[#E4BEB9]/25 bg-[#1F1F22]/35 px-3 py-2">
+                                    <p className="text-[#E4BEB9]">Password</p>
+                                    <div className="mt-1 inline-flex items-center gap-2">
+                                        <span className="font-mono text-xs text-[#FFF4D7]">
+                                            {showPassword ? selectedRecord.accountPassword : '••••••••••••'}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="inline-flex cursor-pointer items-center justify-center rounded border border-[#E4BEB9]/35 p-1 text-[#FFF4D7] hover:border-[#F5BB78]/55"
+                                            onClick={() => setShowPassword((prev) => !prev)}
+                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        >
+                                            {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <DialogFooter>
+                        <button
+                            type="button"
+                            onClick={() => setSelectedRecord(null)}
+                            className="cursor-pointer rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-sm text-[#E4BEB9]"
+                        >
+                            Close
+                        </button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <DevToolOverlay title="Permissions Scenario Controls">
                 <label className="flex items-center justify-between gap-3">
@@ -364,7 +437,10 @@ export default function Permissions() {
                     <input
                         type="checkbox"
                         checked={simulateNoData}
-                        onChange={(event) => setSimulateNoData(event.target.checked)}
+                        onChange={(event) => {
+                            setSimulateNoData(event.target.checked);
+                            setPage(1);
+                        }}
                     />
                 </label>
             </DevToolOverlay>

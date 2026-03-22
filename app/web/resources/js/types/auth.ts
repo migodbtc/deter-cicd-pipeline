@@ -2,6 +2,7 @@ export type User = {
     id: number;
     name: string;
     email: string;
+    role?: 'admin' | 'superadmin' | null;
     birthday?: string | null;
     sex?: 'female' | 'male' | 'prefer_not_to_say' | null;
     contact_number?: string | null;

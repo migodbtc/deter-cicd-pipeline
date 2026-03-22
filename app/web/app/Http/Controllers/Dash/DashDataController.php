@@ -11,6 +11,7 @@ use App\Models\RiskySigninEvent;
 use App\Models\SanitizeOperationRun;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -41,6 +42,21 @@ class DashDataController extends Controller
                 'licenses',
                 'password',
             ]);
+
+        if ($records->isEmpty()) {
+            $records = AccountRecord::query()
+                ->orderBy('display_name')
+                ->get([
+                    'display_name',
+                    'user_principal_name',
+                    'first_name',
+                    'last_name',
+                    'title',
+                    'department',
+                    'licenses',
+                    'password',
+                ]);
+        }
 
         $headers = config('pccnet.expected_csv_columns', [
             'Display name',
@@ -107,7 +123,12 @@ class DashDataController extends Controller
     public function importArchive(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:51200'],
+            'csv_file' => [
+                'required',
+                'file',
+                'max:102400',
+                'mimetypes:text/plain,text/csv,application/csv,application/vnd.ms-excel,application/octet-stream',
+            ],
         ]);
 
         $file = $validated['csv_file'];
@@ -286,7 +307,7 @@ class DashDataController extends Controller
 
     public function accounts(Request $request): JsonResponse
     {
-        $perPage = max(1, min(100, (int) $request->integer('per_page', 10)));
+        $perPage = max(1, min(1000, (int) $request->integer('per_page', 100)));
         $tab = $request->string('tab')->toString();
         $search = trim((string) $request->string('search'));
 
@@ -346,7 +367,13 @@ class DashDataController extends Controller
         $perPage = max(1, min(100, (int) $request->integer('per_page', 10)));
         $search = trim((string) $request->string('search'));
 
-        $query = PermissionRequest::query();
+        $query = PermissionRequest::query()->addSelect([
+            'account_password' => AccountRecord::query()
+                ->select('password')
+                ->whereColumn('user_principal_name', 'permission_requests.principal_user_principal_name')
+                ->latest('updated_at')
+                ->limit(1),
+        ]);
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -441,6 +468,123 @@ class DashDataController extends Controller
         return response()->json(
             $query->latest('occurred_at')->paginate($perPage)->withQueryString()
         );
+    }
+
+    public function startCleaningRun(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'selected_rules' => ['required', 'array', 'min:1'],
+            'selected_rules.*' => ['string'],
+        ]);
+
+        $run = SanitizeOperationRun::query()->create([
+            'operation_type' => 'cleaning',
+            'status' => 'queued',
+            'initiated_by_user_id' => $request->user()?->id,
+            'selected_rules' => array_values(array_unique($validated['selected_rules'])),
+            'progress' => 0,
+            'cancellable_until' => now()->addSeconds(5),
+            'started_at' => null,
+            'finished_at' => null,
+        ]);
+
+        return response()->json($run, 201);
+    }
+
+    public function completeCleaningRun(Request $request, SanitizeOperationRun $sanitizeOperationRun): JsonResponse
+    {
+        if ($sanitizeOperationRun->operation_type !== 'cleaning') {
+            abort(422, 'Only cleaning runs can be completed through this endpoint.');
+        }
+
+        if ($sanitizeOperationRun->status === 'cancelled') {
+            abort(422, 'Cancelled runs cannot be completed.');
+        }
+
+        $sanitizeOperationRun->update([
+            'status' => 'completed',
+            'progress' => 100,
+            'started_at' => $sanitizeOperationRun->started_at ?? now(),
+            'finished_at' => now(),
+            'cancellable_until' => null,
+        ]);
+
+        return response()->json([
+            'id' => $sanitizeOperationRun->id,
+            'status' => $sanitizeOperationRun->status,
+            'selected_rules' => $sanitizeOperationRun->selected_rules,
+        ]);
+    }
+
+    public function cancelCleaningRun(Request $request, SanitizeOperationRun $sanitizeOperationRun): JsonResponse
+    {
+        if ($sanitizeOperationRun->operation_type !== 'cleaning') {
+            abort(422, 'Only cleaning runs can be cancelled through this endpoint.');
+        }
+
+        if ($sanitizeOperationRun->status !== 'queued') {
+            abort(422, 'Only queued runs can be cancelled.');
+        }
+
+        if (! $sanitizeOperationRun->cancellable_until || now()->greaterThan($sanitizeOperationRun->cancellable_until)) {
+            abort(422, 'Cancellation window has expired.');
+        }
+
+        $sanitizeOperationRun->update([
+            'status' => 'cancelled',
+            'progress' => 0,
+            'finished_at' => now(),
+            'cancellable_until' => null,
+        ]);
+
+        return response()->json([
+            'id' => $sanitizeOperationRun->id,
+            'status' => $sanitizeOperationRun->status,
+        ]);
+    }
+
+    public function resetMigrateData(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'target' => ['required', 'string', 'in:accounts,users,archives'],
+        ]);
+
+        $target = $validated['target'];
+        $deleted = 0;
+
+        DB::transaction(function () use ($target, $request, &$deleted) {
+            if ($target === 'accounts') {
+                $deleted = AccountRecord::query()->count();
+                AccountRecord::query()->delete();
+                RiskySigninEvent::query()->delete();
+                return;
+            }
+
+            if ($target === 'archives') {
+                $deleted = CsvArchive::query()->count();
+                AccountRecord::query()->delete();
+                RiskySigninEvent::query()->delete();
+                CsvArchive::query()->delete();
+                Storage::deleteDirectory('archives');
+                Storage::deleteDirectory('analytics');
+                return;
+            }
+
+            $currentUserId = $request->user()?->id;
+            $query = \App\Models\User::query()->where('role', '!=', 'superadmin');
+            if ($currentUserId) {
+                $query->where('id', '!=', $currentUserId);
+            }
+
+            $deleted = $query->count();
+            $query->delete();
+        });
+
+        return response()->json([
+            'target' => $target,
+            'deleted' => $deleted,
+            'message' => ucfirst($target).' reset completed.',
+        ]);
     }
 
     private function detectDelimiter(string $line): string

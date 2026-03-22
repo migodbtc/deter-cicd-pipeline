@@ -145,9 +145,10 @@ export default function Migrate() {
     const [modalOpen, setModalOpen] = useState(false);
     const [expectedHeaders, setExpectedHeaders] = useState<string[]>(fallbackExpectedCsvColumns);
     const [headerInput, setHeaderInput] = useState(fallbackExpectedCsvColumns.join(','));
-    const [mockRows, setMockRows] = useState('120');
+    const [mockRows, setMockRows] = useState('0');
     const [fileNameInput, setFileNameInput] = useState('pccnet-import-draft.csv');
     const [csvFile, setCsvFile] = useState<File | null>(null);
+    const [csvFileLabel, setCsvFileLabel] = useState('No file selected');
 
     const [simulateInvalidHeader, setSimulateInvalidHeader] = useState(false);
     const [simulateEmptyArchive, setSimulateEmptyArchive] = useState(false);
@@ -157,9 +158,9 @@ export default function Migrate() {
     const [exportingArchiveId, setExportingArchiveId] = useState<number | null>(null);
     const [toasts, setToasts] = useState<DashToast[]>([]);
     const [previewMetrics, setPreviewMetrics] = useState<CsvPreviewMetrics>({
-        rowCount: 120,
-        departmentConsistency: 72,
-        missingFieldCompletion: 55,
+        rowCount: 0,
+        departmentConsistency: 0,
+        missingFieldCompletion: 0,
     });
     const [queueMessage, setQueueMessage] = useState<string | null>(null);
 
@@ -343,9 +344,13 @@ export default function Migrate() {
                 setModalOpen(false);
                 setCsvFile(null);
             })
-            .catch(() => {
-                setLoadError('Failed to import CSV archive. Please check input and try again.');
-                pushToast('error', 'Import failed. Please validate your CSV and try again.');
+            .catch((error: unknown) => {
+                const message = error instanceof Error && error.message
+                    ? error.message
+                    : 'Failed to import CSV archive. Please check input and try again.';
+
+                setLoadError(message);
+                pushToast('error', message);
             })
             .finally(() => {
                 setImporting(false);
@@ -510,89 +515,138 @@ export default function Migrate() {
                         <label className="block">
                             <span className="mb-1 block text-xs uppercase tracking-[0.08em] text-[#E4BEB9]">CSV file</span>
                             <input
+                                id="migrate-csv-input"
                                 type="file"
                                 accept=".csv,text/csv"
                                 onChange={async (event) => {
                                     const selected = event.target.files?.[0] ?? null;
                                     setCsvFile(selected);
-                                    if (selected) {
-                                        setFileNameInput(selected.name);
 
-                                        try {
-                                            const text = await selected.text();
-                                            const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+                                    if (!selected) {
+                                        setCsvFileLabel('No file selected');
+                                        setFileNameInput('pccnet-import-draft.csv');
+                                        setHeaderInput(expectedHeaders.join(', '));
+                                        setMockRows('0');
+                                        setPreviewMetrics({
+                                            rowCount: 0,
+                                            departmentConsistency: 0,
+                                            missingFieldCompletion: 0,
+                                        });
+                                        return;
+                                    }
 
-                                            if (lines.length > 0) {
-                                                const delimiter = detectDelimiter(lines[0]);
-                                                const headers = parseDelimitedLine(lines[0], delimiter).filter(Boolean);
+                                    setCsvFileLabel(selected.name);
+                                    setFileNameInput(selected.name);
 
-                                                const dataRows = lines
-                                                    .slice(1)
-                                                    .map((line) => parseDelimitedLine(line, delimiter).map((value) => value.trim()));
-                                                const rowTotal = Math.max(0, dataRows.length);
+                                    try {
+                                        const text = await selected.text();
+                                        const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
 
-                                                const requiredIndices = headers
-                                                    .map((header, index) => ({ header: header.toLowerCase(), index }))
-                                                    .filter((entry) =>
-                                                        [
-                                                            'display name',
-                                                            'user principal name',
-                                                            'first name',
-                                                            'last name',
-                                                            'licenses',
-                                                        ].includes(entry.header),
-                                                    )
-                                                    .map((entry) => entry.index);
+                                        if (lines.length > 0) {
+                                            const delimiter = detectDelimiter(lines[0]);
+                                            const headers = parseDelimitedLine(lines[0], delimiter).filter(Boolean);
 
-                                                const departmentIndex = headers.findIndex(
-                                                    (header) => header.toLowerCase() === 'department',
-                                                );
+                                            const dataRows = lines
+                                                .slice(1)
+                                                .map((line) => parseDelimitedLine(line, delimiter).map((value) => value.trim()));
+                                            const rowTotal = Math.max(0, dataRows.length);
 
-                                                const knownDepartmentValues = new Set([
-                                                    'college department',
-                                                    'college',
-                                                    'senior high school',
-                                                    'senior high school department',
-                                                    'junior high school',
-                                                    'jhs',
-                                                    'grade school',
-                                                    'grade school department',
-                                                ]);
+                                            const requiredIndices = headers
+                                                .map((header, index) => ({ header: header.toLowerCase(), index }))
+                                                .filter((entry) =>
+                                                    [
+                                                        'display name',
+                                                        'user principal name',
+                                                        'first name',
+                                                        'last name',
+                                                        'licenses',
+                                                    ].includes(entry.header),
+                                                )
+                                                .map((entry) => entry.index);
 
-                                                let completedRows = 0;
-                                                let consistentDepartments = 0;
+                                            const departmentIndex = headers.findIndex(
+                                                (header) => header.toLowerCase() === 'department',
+                                            );
 
-                                                for (const row of dataRows) {
-                                                    const isComplete = requiredIndices.every((i) => (row[i] ?? '').trim() !== '');
-                                                    if (isComplete) {
-                                                        completedRows += 1;
-                                                    }
+                                            const knownDepartmentValues = new Set([
+                                                'college department',
+                                                'college',
+                                                'senior high school',
+                                                'senior high school department',
+                                                'junior high school',
+                                                'jhs',
+                                                'grade school',
+                                                'grade school department',
+                                            ]);
 
-                                                    const department = departmentIndex >= 0 ? (row[departmentIndex] ?? '').toLowerCase() : '';
-                                                    if (department && knownDepartmentValues.has(department)) {
-                                                        consistentDepartments += 1;
-                                                    }
+                                            let completedRows = 0;
+                                            let consistentDepartments = 0;
+
+                                            for (const row of dataRows) {
+                                                const isComplete = requiredIndices.every((i) => (row[i] ?? '').trim() !== '');
+                                                if (isComplete) {
+                                                    completedRows += 1;
                                                 }
 
-                                                setPreviewMetrics({
-                                                    rowCount: rowTotal,
-                                                    departmentConsistency:
-                                                        rowTotal > 0 ? Number(((consistentDepartments / rowTotal) * 100).toFixed(2)) : 0,
-                                                    missingFieldCompletion:
-                                                        rowTotal > 0 ? Number(((completedRows / rowTotal) * 100).toFixed(2)) : 0,
-                                                });
-
-                                                setHeaderInput(headers.join(', '));
-                                                setMockRows(String(rowTotal));
+                                                const department = departmentIndex >= 0 ? (row[departmentIndex] ?? '').toLowerCase() : '';
+                                                if (department && knownDepartmentValues.has(department)) {
+                                                    consistentDepartments += 1;
+                                                }
                                             }
-                                        } catch {
-                                            setLoadError('Unable to inspect CSV in browser. Import can still continue with backend checks.');
-                                            pushToast('info', 'CSV preview could not be parsed in browser, backend validation will still run.');
+
+                                            setPreviewMetrics({
+                                                rowCount: rowTotal,
+                                                departmentConsistency:
+                                                    rowTotal > 0 ? Number(((consistentDepartments / rowTotal) * 100).toFixed(2)) : 0,
+                                                missingFieldCompletion:
+                                                    rowTotal > 0 ? Number(((completedRows / rowTotal) * 100).toFixed(2)) : 0,
+                                            });
+
+                                            setHeaderInput(headers.join(', '));
+                                            setMockRows(String(rowTotal));
                                         }
+                                    } catch {
+                                        setLoadError('Unable to inspect CSV in browser. Import can still continue with backend checks.');
+                                        pushToast('info', 'CSV preview could not be parsed in browser, backend validation will still run.');
                                     }
                                 }}
-                                className="w-full cursor-pointer rounded-lg border border-dashed border-[#E4BEB9]/55 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition hover:border-[#F5BB78]/60"
+                                className="sr-only"
                             />
+                            <input
+                                type="text"
+                                value={csvFileLabel}
+                                readOnly
+                                className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7]"
+                            />
+                            <div className="mt-2 flex items-center gap-2">
+                                <label
+                                    htmlFor="migrate-csv-input"
+                                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#E4BEB9]/55 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] transition hover:border-[#F5BB78]/60"
+                                >
+                                    <Upload className="h-4 w-4" />
+                                    Choose CSV file
+                                </label>
+                                {csvFile && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCsvFile(null);
+                                            setCsvFileLabel('No file selected');
+                                            setFileNameInput('pccnet-import-draft.csv');
+                                            setHeaderInput(expectedHeaders.join(', '));
+                                            setMockRows('0');
+                                            setPreviewMetrics({
+                                                rowCount: 0,
+                                                departmentConsistency: 0,
+                                                missingFieldCompletion: 0,
+                                            });
+                                        }}
+                                        className="cursor-pointer rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-xs text-[#E4BEB9]"
+                                    >
+                                        Clear
+                                    </button>
+                                )}
+                            </div>
                         </label>
 
                         <label className="block">
