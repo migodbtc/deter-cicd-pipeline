@@ -24,6 +24,15 @@
         },
         "mySQLCertification": {
             "value": "${MYSQL_ATTR_SSL_CA}"
+        },
+        "appMasterAccount": {
+            "value": "${APP_MASTER_ACCOUNT}"
+        },
+        "appMasterPassword": {
+            "value": "${APP_MASTER_PASSWORD}"
+        },
+        "runDbSeed": {
+            "value": "${RUN_DB_SEED}"
         }
     }
 }

@@ -10,6 +10,10 @@ param mysqlRootPassword string
 param mySQLConnection string
 param mySQLUser string
 param mySQLCertification string
+param appMasterAccount string = 'master@pccnet.edu.ph'
+@secure()
+param appMasterPassword string
+param runDbSeed string = 'true'
 
 // --- SERVICE PLAN ---
 
@@ -147,6 +151,18 @@ resource laravelApp 'Microsoft.Web/sites@2023-12-01' = {
           name: 'REDIS_SCHEME'
           value: 'tls'
         }
+        {
+          name: 'APP_MASTER_ACCOUNT'
+          value: appMasterAccount
+        }
+        {
+          name: 'APP_MASTER_PASSWORD'
+          value: appMasterPassword
+        }
+        {
+          name: 'RUN_DB_SEED'
+          value: runDbSeed
+        }
       ]
     }
   }
@@ -190,7 +206,7 @@ resource pythonWorker 'Microsoft.Web/sites@2023-12-01' = {
         }
         {
           name: 'MYSQL_USER'
-          value: 'db_admin'
+          value: mySQLUser
         }
         {
           name: 'MYSQL_PASSWORD'

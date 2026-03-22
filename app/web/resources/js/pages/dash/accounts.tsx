@@ -81,6 +81,7 @@ export default function Accounts() {
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [simulateCleanedData, setSimulateCleanedData] = useState(false);
     const [dbRows, setDbRows] = useState<AccountRow[]>([]);
+    const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [totalRows, setTotalRows] = useState(0);
@@ -162,6 +163,7 @@ export default function Accounts() {
                 setTotalPages(Math.max(1, payload.last_page));
                 setTotalRows(payload.total);
                 setIsLoading(false);
+                setHasLoadedOnce(true);
             })
             .catch(() => {
                 if (cancelled) {
@@ -173,6 +175,7 @@ export default function Accounts() {
                 setTotalRows(0);
                 setLoadError('Failed to load account records from the database.');
                 setIsLoading(false);
+                setHasLoadedOnce(true);
             });
 
         return () => {
@@ -236,11 +239,11 @@ export default function Accounts() {
         return !value || issue ? '??' : value;
     };
 
-    if (isLoading && !simulateNoData) {
+    if (isLoading && !simulateNoData && !hasLoadedOnce) {
         return (
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title="Accounts" />
-                <div className="flex h-full flex-1 items-center justify-center p-6">
+                <div className="flex h-full min-h-[70vh] flex-1 items-center justify-center p-6">
                     <DashLoadingPanel
                         title="Loading account records"
                         description="Streaming account rows, anomaly markers, and duplicate signals from your live dataset."
@@ -447,7 +450,18 @@ export default function Accounts() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {pageRows.map((row) => {
+                                {isLoading ? (
+                                    <tr className="border-t border-[#E4BEB9]/15">
+                                        <td colSpan={activeTab === 'index' || activeTab === 'licenses' ? 9 : 8} className="p-4">
+                                            <div className="flex min-h-32 items-center justify-center rounded-lg ">
+                                                <p className="inline-flex items-center gap-2 text-sm text-[#E4BEB9]">
+                                                    <Filter className="h-4 w-4 animate-pulse text-[#F5BB78]" />
+                                                    Refreshing table rows...
+                                                </p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ) : pageRows.map((row) => {
                                     const missing = row.incomplete || row.departmentAlias;
 
                                     return (

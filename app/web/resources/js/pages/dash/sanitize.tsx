@@ -9,7 +9,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import DashLoadingPanel from '@/components/dash-loading-panel';
 import DevToolOverlay from '@/components/dev-tool-overlay';
-import { fetchDashPage } from '@/features/dash/api';
+import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import {
     Dialog,
     DialogContent,
@@ -34,9 +34,33 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
+function normalizeRuleId(value: string): string {
+    const raw = value.trim();
+
+    const aliases: Record<string, string> = {
+        name_casing: 'nameCasing',
+        department_normalization: 'departmentNormalization',
+        license_split_sort: 'licenseSplitSort',
+        null_title_department: 'nullTitleDepartment',
+        display_name_garbage_drop: 'displayNameGarbageDrop',
+        upn_prefix_extract: 'upnPrefixExtract',
+    };
+
+    if (aliases[raw]) {
+        return aliases[raw];
+    }
+
+    return raw
+        .toLowerCase()
+        .replace(/[-\s]+/g, '_')
+        .replace(/_([a-z])/g, (_, chr: string) => chr.toUpperCase());
+}
+
 type SanitizeRunApi = {
     id: number;
+    operation_type: 'cleaning' | 'reset';
     status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+    selected_rules?: string[] | null;
     created_at: string;
 };
 
@@ -78,6 +102,7 @@ export default function Sanitize() {
     const [cleaningSeconds, setCleaningSeconds] = useState(0);
     const [cleaningLockoutRemaining, setCleaningLockoutRemaining] = useState(0);
     const [cleaningFinished, setCleaningFinished] = useState(false);
+    const [cleaningRunId, setCleaningRunId] = useState<number | null>(null);
 
     const [resetUpn, setResetUpn] = useState('');
     const [resetWithNotify, setResetWithNotify] = useState(true);
@@ -105,6 +130,26 @@ export default function Sanitize() {
                 setHasDbData(archives.total > 0);
                 setDbRunCount(runs.total);
                 setLastRunStatus(runs.data[0]?.status ?? 'none');
+
+                const latestCompletedCleaning = runs.data.find(
+                    (run) => run.operation_type === 'cleaning' && run.status === 'completed',
+                );
+
+                if (latestCompletedCleaning?.selected_rules && latestCompletedCleaning.selected_rules.length > 0) {
+                    const completedSet = new Set(
+                        latestCompletedCleaning.selected_rules.map((value) => normalizeRuleId(value)),
+                    );
+
+                    setSelectedRules((prev) => {
+                        const next = { ...prev };
+                        for (const key of Object.keys(next)) {
+                            next[key] = completedSet.has(key);
+                        }
+                        return next;
+                    });
+                    setCleaningFinished(true);
+                }
+
                 setTelemetryRows(
                     accounts.data.map((row) => ({
                         displayName: row.display_name ?? '',
@@ -177,6 +222,10 @@ export default function Sanitize() {
                 if (next === 100) {
                     setCleaningRunning(false);
                     setCleaningFinished(true);
+
+                    if (cleaningRunId) {
+                        void mutateDashData(`/dash/data/sanitize-runs/${cleaningRunId}/cleaning/complete`, 'PATCH');
+                    }
                 }
                 return next;
             });
@@ -190,7 +239,7 @@ export default function Sanitize() {
             clearInterval(progressTimer);
             clearInterval(secondsTimer);
         };
-    }, [cleaningRunning]);
+    }, [cleaningRunId, cleaningRunning]);
 
     useEffect(() => {
         if (!resetRunning) {
@@ -219,19 +268,40 @@ export default function Sanitize() {
 
     const startCleaning = () => {
         setShowConfirm(false);
-        setCleaningRunning(false);
-        setCleaningProgress(0);
-        setCleaningSeconds(0);
-        setCleaningFinished(false);
-        setCleaningLockoutRemaining(5);
+
+        const selected = Object.entries(selectedRules)
+            .filter(([, enabled]) => enabled)
+            .map(([id]) => id);
+
+        mutateDashData<{ id: number }, { selected_rules: string[] }>(
+            '/dash/data/sanitize-runs/cleaning/start',
+            'POST',
+            { selected_rules: selected },
+        )
+            .then((payload) => {
+                setCleaningRunId(payload.id);
+                setCleaningRunning(false);
+                setCleaningProgress(0);
+                setCleaningSeconds(0);
+                setCleaningFinished(false);
+                setCleaningLockoutRemaining(5);
+            })
+            .catch(() => {
+                setLoadError('Failed to start cleaning run from sanitize workspace.');
+            });
     };
 
     const cancelCleaning = () => {
         if (cleaningLockoutRemaining > 0) {
+            if (cleaningRunId) {
+                void mutateDashData(`/dash/data/sanitize-runs/${cleaningRunId}/cleaning/cancel`, 'PATCH');
+            }
+
             setCleaningLockoutRemaining(0);
             setCleaningRunning(false);
             setCleaningProgress(0);
             setCleaningSeconds(0);
+            setCleaningRunId(null);
             return;
         }
 
@@ -262,7 +332,7 @@ export default function Sanitize() {
         return (
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title="Sanitize" />
-                <div className="flex h-full flex-1 items-center justify-center p-6">
+                <div className="flex h-full min-h-[70vh] flex-1 items-center justify-center p-6">
                     <DashLoadingPanel
                         title="Loading sanitize workspace"
                         description="Checking archive availability and operation history so cleaning and reset flows use live state."
@@ -337,7 +407,10 @@ export default function Sanitize() {
 
                 <section className="grid gap-4 lg:grid-cols-2">
                     <article className="rounded-2xl border border-[#E4BEB9]/25 bg-[#353436]/22 p-5 backdrop-blur-lg sm:p-6">
-                        <h2 className="text-lg font-semibold text-[#FFF4D7]">Cleaning</h2>
+                        <h2 className="inline-flex items-center gap-2 text-lg font-semibold text-[#FFF4D7]">
+                            <Sparkles className="h-4 w-4 text-[#F5BB78]" />
+                            Cleaning
+                        </h2>
                         <p className="mt-1 text-xs text-[#E4BEB9]">
                             Clean {telemetryRows.length} records with selected parameters:
                             {' '}
@@ -406,14 +479,14 @@ export default function Sanitize() {
                                         Lockout active. Cleaning starts in {cleaningLockoutRemaining}s.
                                     </p>
                                     <div>
-                                <button
-                                    type="button"
-                                    onClick={cancelCleaning}
-                                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-sm text-[#FFF4D7]"
-                                >
-                                    <Undo2 className="h-4 w-4" />
-                                    Cancel Before Start
-                                </button>
+                                        <button
+                                            type="button"
+                                            onClick={cancelCleaning}
+                                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-sm text-[#FFF4D7]"
+                                        >
+                                            <Undo2 className="h-4 w-4" />
+                                            Cancel Before Start
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -438,18 +511,21 @@ export default function Sanitize() {
                                 <button
                                     type="button"
                                     onClick={cancelCleaning}
-                                    disabled={cleaningSeconds > 5}
+                                    disabled={cleaningLockoutRemaining === 0}
                                     className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-sm text-[#FFF4D7] disabled:cursor-not-allowed disabled:opacity-45"
                                 >
                                     <Undo2 className="h-4 w-4" />
-                                    Cancel Operation
+                                    {cleaningLockoutRemaining > 0 ? 'Cancel Before Lock' : 'Locked While Running'}
                                 </button>
                             </div>
                         )}
                     </article>
 
                     <article className="rounded-2xl border border-[#E4BEB9]/25 bg-[#353436]/22 p-5 backdrop-blur-lg sm:p-6">
-                        <h2 className="text-lg font-semibold text-[#FFF4D7]">Reset</h2>
+                        <h2 className="inline-flex items-center gap-2 text-lg font-semibold text-[#FFF4D7]">
+                            <ShieldAlert className="h-4 w-4 text-[#F5BB78]" />
+                            Reset
+                        </h2>
 
                         {!resetRunning ? (
                             <div className="mt-4 space-y-3">

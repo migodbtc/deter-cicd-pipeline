@@ -39,7 +39,6 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             CsvArchiveSeeder::class,
-            AccountRecordSeeder::class,
             PermissionRequestSeeder::class,
             SanitizeOperationRunSeeder::class,
             RiskySigninEventSeeder::class,

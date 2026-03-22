@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { Archive, Download, FileUp, FileWarning, LoaderCircle, Upload } from 'lucide-react';
+import { AlertTriangle, Archive, Download, FileUp, FileWarning, LoaderCircle, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import DashLoadingPanel from '@/components/dash-loading-panel';
 import DashToastStack, { type DashToast } from '@/components/dash-toast-stack';
@@ -163,6 +163,7 @@ export default function Migrate() {
         missingFieldCompletion: 0,
     });
     const [queueMessage, setQueueMessage] = useState<string | null>(null);
+    const [resettingTarget, setResettingTarget] = useState<'accounts' | 'users' | 'archives' | null>(null);
 
     const pushToast = (type: DashToast['type'], message: string) => {
         const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -357,6 +358,35 @@ export default function Migrate() {
             });
     };
 
+    const resetDataset = (target: 'accounts' | 'users' | 'archives') => {
+        if (resettingTarget) {
+            return;
+        }
+
+        setResettingTarget(target);
+        mutateDashData<{ message: string; deleted: number }, { target: 'accounts' | 'users' | 'archives' }>(
+            '/dash/data/reset',
+            'POST',
+            { target },
+        )
+            .then((result) => {
+                pushToast('success', `${result.message} Removed ${result.deleted} row(s).`);
+
+                if (target === 'archives') {
+                    setArchive([]);
+                }
+            })
+            .catch((error: unknown) => {
+                const message = error instanceof Error && error.message
+                    ? error.message
+                    : `Failed to reset ${target}.`;
+                pushToast('error', message);
+            })
+            .finally(() => {
+                setResettingTarget(null);
+            });
+    };
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Migrate" />
@@ -406,7 +436,10 @@ export default function Migrate() {
 
                 <section className="grid gap-4 lg:grid-cols-[1fr_0.95fr]">
                     <article className="rounded-2xl border border-[#E4BEB9]/25 bg-[#353436]/22 p-5 backdrop-blur-lg sm:p-6">
-                        <h2 className="text-lg font-semibold text-[#FFF4D7]">CSV Validation Snapshot</h2>
+                        <h2 className="inline-flex items-center gap-2 text-lg font-semibold text-[#FFF4D7]">
+                            <FileWarning className="h-4 w-4 text-[#F5BB78]" />
+                            CSV Validation Snapshot
+                        </h2>
                         <div className="mt-4 grid gap-3 sm:grid-cols-2">
                             <div className="rounded-lg border border-[#E4BEB9]/25 bg-[#1F1F22]/35 p-3">
                                 <p className="text-[11px] uppercase tracking-widest text-[#E4BEB9]">Department name consistency</p>
@@ -435,11 +468,11 @@ export default function Migrate() {
                         </h2>
                         <div className="mt-4 max-h-105 space-y-2 overflow-y-auto pr-1">
                             {isLoading ? (
-                                <div className="rounded-lg border border-[#E4BEB9]/20 bg-[#1F1F22]/35 p-3">
-                                    <DashLoadingPanel
-                                        title="Loading archive history"
-                                        description="Hydrating CSV archive records and validation states from the production database."
-                                    />
+                                <div className="rounded-lg px-4 py-6">
+                                    <p className="inline-flex items-center gap-2 text-sm text-[#E4BEB9]">
+                                        <Archive className="h-4 w-4 animate-pulse text-[#F5BB78]" />
+                                        Loading archive history...
+                                    </p>
                                 </div>
                             ) : visibleArchive.length > 0 ? (
                                 visibleArchive.map((item) => (
@@ -490,6 +523,45 @@ export default function Migrate() {
                             )}
                         </div>
                     </article>
+                </section>
+
+                <section className="rounded-2xl border border-[#BF1D1D]/55 bg-[#692121]/35 p-5 backdrop-blur-lg sm:p-6">
+                    <h2 className="inline-flex items-center gap-2 text-lg font-semibold text-[#FFF4D7]">
+                        <AlertTriangle className="h-4 w-4 text-[#F5BB78]" />
+                        Danger Zone: Dataset Resets
+                    </h2>
+                    <p className="mt-1 text-xs text-[#E4BEB9]">
+                        These actions permanently remove records from the selected domain.
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            onClick={() => resetDataset('accounts')}
+                            disabled={resettingTarget !== null}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#BF1D1D]/60 bg-[#BF1D1D]/18 px-4 py-2 text-sm text-[#FFF4D7] transition hover:bg-[#BF1D1D]/28 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {resettingTarget === 'accounts' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+                            Reset Accounts
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => resetDataset('users')}
+                            disabled={resettingTarget !== null}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#BF1D1D]/60 bg-[#BF1D1D]/18 px-4 py-2 text-sm text-[#FFF4D7] transition hover:bg-[#BF1D1D]/28 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {resettingTarget === 'users' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+                            Reset Users
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => resetDataset('archives')}
+                            disabled={resettingTarget !== null}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#BF1D1D]/60 bg-[#BF1D1D]/18 px-4 py-2 text-sm text-[#FFF4D7] transition hover:bg-[#BF1D1D]/28 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {resettingTarget === 'archives' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+                            Reset Archives
+                        </button>
+                    </div>
                 </section>
             </div>
 

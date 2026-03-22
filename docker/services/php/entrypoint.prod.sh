@@ -24,9 +24,13 @@ php artisan view:cache
 echo "Running database migrations..."
 php artisan migrate --force
 
-# Seed baseline data for production-like environments (safe if already seeded)
-echo "Running database seeders..."
-php artisan db:seed --force || echo "Seeding skipped or failed; continuing startup."
+# Seed baseline data only when explicitly enabled
+if [ "${RUN_DB_SEED:-true}" = "true" ]; then
+    echo "Running database seeders..."
+    php artisan db:seed --force || echo "Seeding skipped or failed; continuing startup."
+else
+    echo "RUN_DB_SEED is not true. Skipping database seeding."
+fi
 
 # Python (TBA)
 

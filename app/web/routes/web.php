@@ -25,6 +25,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('sanitize-runs', [DashDataController::class, 'sanitizeRuns'])->name('sanitize-runs');
         Route::get('risky-signins', [DashDataController::class, 'riskySignins'])->name('risky-signins');
         Route::post('archives/import', [DashDataController::class, 'importArchive'])->name('archives.import');
+        Route::post('reset', [DashDataController::class, 'resetMigrateData'])->name('reset');
+        Route::post('sanitize-runs/cleaning/start', [DashDataController::class, 'startCleaningRun'])->name('sanitize-runs.cleaning.start');
+        Route::patch('sanitize-runs/{sanitizeOperationRun}/cleaning/complete', [DashDataController::class, 'completeCleaningRun'])
+            ->name('sanitize-runs.cleaning.complete');
+        Route::patch('sanitize-runs/{sanitizeOperationRun}/cleaning/cancel', [DashDataController::class, 'cancelCleaningRun'])
+            ->name('sanitize-runs.cleaning.cancel');
         Route::patch('permissions/{permissionRequest}/approve', [DashDataController::class, 'approvePermissionRequest'])
             ->name('permissions.approve');
     });

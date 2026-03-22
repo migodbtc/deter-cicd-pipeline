@@ -75,6 +75,15 @@ function formatDateTime(value: string | null): string {
     return value.replace('T', ' ').slice(0, 16);
 }
 
+function formatDateOnly(value: string | null): string {
+    if (!value) {
+        return 'N/A';
+    }
+
+    const normalized = value.slice(0, 10);
+    return normalized || 'N/A';
+}
+
 export default function Permissions() {
     const { auth } = usePage<{ auth: Auth }>().props;
     const isSuperadmin = auth.user.role === 'superadmin';
@@ -131,7 +140,7 @@ export default function Permissions() {
                         displayName: row.principal_display_name ?? 'Unknown',
                         userPrincipalName: row.principal_user_principal_name,
                         role: row.requested_role,
-                        birthday: row.birthday ?? 'N/A',
+                        birthday: formatDateOnly(row.birthday),
                         sex: row.sex ? row.sex.charAt(0).toUpperCase() + row.sex.slice(1) : 'N/A',
                         contactNumber: row.contact_number ?? 'N/A',
                         address: row.address ?? 'N/A',
@@ -205,7 +214,7 @@ export default function Permissions() {
         return (
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title="Permissions" />
-                <div className="flex h-full flex-1 items-center justify-center p-6">
+                <div className="flex h-full min-h-[70vh] flex-1 items-center justify-center p-6">
                     <DashLoadingPanel
                         title="Loading permission requests"
                         description="Pulling pending and approved records from the database so the approval desk is fully live."
@@ -385,18 +394,35 @@ export default function Permissions() {
                     </DialogHeader>
 
                     {selectedRecord && (
-                        <div className="space-y-2 text-sm">
-                            <p><span className="text-[#E4BEB9]">Name:</span> {selectedRecord.displayName}</p>
-                            <p><span className="text-[#E4BEB9]">UPN:</span> {selectedRecord.userPrincipalName}</p>
-                            <p><span className="text-[#E4BEB9]">Role:</span> {selectedRecord.role}</p>
-                            <p><span className="text-[#E4BEB9]">Birthday:</span> {selectedRecord.birthday}</p>
-                            <p><span className="text-[#E4BEB9]">Sex:</span> {selectedRecord.sex}</p>
-                            <p><span className="text-[#E4BEB9]">Contact:</span> {selectedRecord.contactNumber}</p>
-                            <p><span className="text-[#E4BEB9]">Address:</span> {selectedRecord.address}</p>
-                            <p><span className="text-[#E4BEB9]">Source Created:</span> {selectedRecord.createdAt}</p>
-                            <p><span className="text-[#E4BEB9]">Source Updated:</span> {selectedRecord.updatedAt}</p>
-                            <p><span className="text-[#E4BEB9]">System Created:</span> {selectedRecord.createdAtSystem}</p>
-                            <p><span className="text-[#E4BEB9]">System Updated:</span> {selectedRecord.updatedAtSystem}</p>
+                        <div className="space-y-4 text-sm">
+                            <section className="rounded-lg border border-[#E4BEB9]/25 bg-[#1F1F22]/35 px-3 py-2">
+                                <p className="mb-2 text-xs uppercase tracking-[0.08em] text-[#E4BEB9]">Personal Details</p>
+                                <div className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-1">
+                                    <span className="text-[#E4BEB9]">Name</span><span>{selectedRecord.displayName}</span>
+                                    <span className="text-[#E4BEB9]">UPN</span><span>{selectedRecord.userPrincipalName}</span>
+                                    <span className="text-[#E4BEB9]">Role</span><span>{selectedRecord.role}</span>
+                                    <span className="text-[#E4BEB9]">Birthday</span><span>{selectedRecord.birthday}</span>
+                                    <span className="text-[#E4BEB9]">Sex</span><span>{selectedRecord.sex}</span>
+                                </div>
+                            </section>
+
+                            <section className="rounded-lg border border-[#E4BEB9]/25 bg-[#1F1F22]/35 px-3 py-2">
+                                <p className="mb-2 text-xs uppercase tracking-[0.08em] text-[#E4BEB9]">Additional Details</p>
+                                <div className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-1">
+                                    <span className="text-[#E4BEB9]">Contact</span><span>{selectedRecord.contactNumber}</span>
+                                    <span className="text-[#E4BEB9]">Address</span><span>{selectedRecord.address}</span>
+                                </div>
+                            </section>
+
+                            <section className="rounded-lg border border-[#E4BEB9]/25 bg-[#1F1F22]/35 px-3 py-2">
+                                <p className="mb-2 text-xs uppercase tracking-[0.08em] text-[#E4BEB9]">Timestamps</p>
+                                <div className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-1">
+                                    <span className="text-[#E4BEB9]">Source Created</span><span>{selectedRecord.createdAt}</span>
+                                    <span className="text-[#E4BEB9]">Source Updated</span><span>{selectedRecord.updatedAt}</span>
+                                    <span className="text-[#E4BEB9]">System Created</span><span>{selectedRecord.createdAtSystem}</span>
+                                    <span className="text-[#E4BEB9]">System Updated</span><span>{selectedRecord.updatedAtSystem}</span>
+                                </div>
+                            </section>
 
                             {isSuperadmin && (
                                 <div className="rounded-lg border border-[#E4BEB9]/25 bg-[#1F1F22]/35 px-3 py-2">
