@@ -7,7 +7,6 @@ import {
     UserCog,
     type LucideIcon,
 } from 'lucide-react';
-import { mockPccnetData } from '@/data/mock-pccnet';
 
 export type CleaningRule = {
     id: string;
@@ -26,6 +25,15 @@ type CleaningTelemetry = {
     garbageDisplayNameRows: number;
 };
 
+export type CleaningTelemetryRow = {
+    displayName: string;
+    firstName: string;
+    lastName: string;
+    title: string;
+    department: string;
+    licenses: string;
+};
+
 function toTitleCase(value: string) {
     return value
         .toLowerCase()
@@ -36,7 +44,7 @@ function isPunctuationOnly(value: string) {
     return /^[^A-Za-z0-9]+$/.test(value);
 }
 
-export function collectCleaningTelemetry(): CleaningTelemetry {
+export function collectCleaningTelemetry(rows: CleaningTelemetryRow[]): CleaningTelemetry {
     let missingTitle = 0;
     let missingDepartment = 0;
     let mixedCaseRows = 0;
@@ -55,7 +63,7 @@ export function collectCleaningTelemetry(): CleaningTelemetry {
         'grade school department': 'Grade School',
     };
 
-    mockPccnetData.forEach((row) => {
+    rows.forEach((row) => {
         const first = row.firstName.trim();
         const last = row.lastName.trim();
         const display = row.displayName.trim();

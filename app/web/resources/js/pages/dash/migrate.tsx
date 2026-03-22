@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import { Archive, Download, FileUp, FileWarning, LoaderCircle, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import DashLoadingPanel from '@/components/dash-loading-panel';
+import DashToastStack, { type DashToast } from '@/components/dash-toast-stack';
 import DevToolOverlay from '@/components/dev-tool-overlay';
 import { fetchDashPage, mutateDashData } from '@/features/dash/api';
 import {
@@ -13,8 +14,18 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
-import { expectedCsvColumns } from '@/data/mock-pccnet';
 import type { BreadcrumbItem } from '@/types';
+
+const fallbackExpectedCsvColumns = [
+    'Display name',
+    'User principal name',
+    'First name',
+    'Last name',
+    'Title',
+    'Department',
+    'Licenses',
+    'Password',
+];
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -49,6 +60,66 @@ type CsvArchiveApi = {
     queued?: boolean;
 };
 
+type CsvPreviewMetrics = {
+    rowCount: number;
+    departmentConsistency: number;
+    missingFieldCompletion: number;
+};
+
+function detectDelimiter(line: string): string {
+    const sample = line.trim();
+    if (!sample) {
+        return ',';
+    }
+
+    const candidates = [',', '\t', ';'];
+    let best = ',';
+    let score = -1;
+
+    for (const candidate of candidates) {
+        const count = sample.split(candidate).length - 1;
+        if (count > score) {
+            score = count;
+            best = candidate;
+        }
+    }
+
+    return best;
+}
+
+function parseDelimitedLine(line: string, delimiter: string): string[] {
+    const sanitized = line.replace(/^\uFEFF/, '');
+    const values: string[] = [];
+
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < sanitized.length; i += 1) {
+        const char = sanitized[i];
+
+        if (char === '"') {
+            if (inQuotes && sanitized[i + 1] === '"') {
+                current += '"';
+                i += 1;
+            } else {
+                inQuotes = !inQuotes;
+            }
+            continue;
+        }
+
+        if (!inQuotes && char === delimiter) {
+            values.push(current.trim());
+            current = '';
+            continue;
+        }
+
+        current += char;
+    }
+
+    values.push(current.trim());
+    return values;
+}
+
 function formatDateTime(value: string | null): string {
     if (!value) {
         return 'N/A';
@@ -72,8 +143,8 @@ function formatFileSize(bytes: number | null): string {
 export default function Migrate() {
     const [archive, setArchive] = useState<ArchiveItem[]>([]);
     const [modalOpen, setModalOpen] = useState(false);
-    const [expectedHeaders, setExpectedHeaders] = useState<string[]>(expectedCsvColumns);
-    const [headerInput, setHeaderInput] = useState(expectedCsvColumns.join(','));
+    const [expectedHeaders, setExpectedHeaders] = useState<string[]>(fallbackExpectedCsvColumns);
+    const [headerInput, setHeaderInput] = useState(fallbackExpectedCsvColumns.join(','));
     const [mockRows, setMockRows] = useState('120');
     const [fileNameInput, setFileNameInput] = useState('pccnet-import-draft.csv');
     const [csvFile, setCsvFile] = useState<File | null>(null);
@@ -83,7 +154,23 @@ export default function Migrate() {
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [importing, setImporting] = useState(false);
+    const [exportingArchiveId, setExportingArchiveId] = useState<number | null>(null);
+    const [toasts, setToasts] = useState<DashToast[]>([]);
+    const [previewMetrics, setPreviewMetrics] = useState<CsvPreviewMetrics>({
+        rowCount: 120,
+        departmentConsistency: 72,
+        missingFieldCompletion: 55,
+    });
     const [queueMessage, setQueueMessage] = useState<string | null>(null);
+
+    const pushToast = (type: DashToast['type'], message: string) => {
+        const id = Date.now() + Math.floor(Math.random() * 1000);
+        setToasts((prev) => [...prev, { id, type, message }]);
+
+        window.setTimeout(() => {
+            setToasts((prev) => prev.filter((toast) => toast.id !== id));
+        }, 4200);
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -154,10 +241,9 @@ export default function Migrate() {
             ? 'Display Name,UPN,Given Name,Last Name,Department,Licenses'
             : headerInput;
 
-        return source
-            .split(',')
-            .map((part) => part.trim())
-            .filter(Boolean);
+        const delimiter = source.includes('\t') ? '\t' : ',';
+
+        return parseDelimitedLine(source, delimiter).filter(Boolean);
     }, [headerInput, simulateInvalidHeader]);
 
     const isHeaderValid = useMemo(() => {
@@ -170,9 +256,47 @@ export default function Migrate() {
         });
     }, [expectedHeaders, parsedHeader]);
 
-    const rowCount = Number.isFinite(Number(mockRows)) ? Math.max(0, Number(mockRows)) : 0;
-    const deptConsistency = Math.min(100, Math.max(0, 68 + Math.round(rowCount / 30)));
-    const missingCompletion = Math.min(100, Math.max(0, 52 + Math.round(rowCount / 40)));
+    const rowCount = previewMetrics.rowCount;
+    const deptConsistency = previewMetrics.departmentConsistency;
+    const missingCompletion = previewMetrics.missingFieldCompletion;
+
+    const exportArchive = async (archiveId?: number) => {
+        const targetId = archiveId ?? -1;
+        setExportingArchiveId(targetId);
+
+        try {
+            const query = archiveId ? `?archive_id=${archiveId}` : '';
+            const response = await fetch(`/dash/data/archives/export${query}`, {
+                method: 'GET',
+                headers: {
+                    Accept: 'text/csv',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error(`Export failed: ${response.status}`);
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+
+            const disposition = response.headers.get('content-disposition') ?? '';
+            const filenameMatch = disposition.match(/filename=\"?([^\";]+)\"?/i);
+            anchor.download = filenameMatch?.[1] ?? `pccnet-export-${new Date().getTime()}.csv`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+
+            pushToast('success', 'CSV export completed successfully.');
+        } catch {
+            pushToast('error', 'Failed to export CSV data from the database.');
+        } finally {
+            setExportingArchiveId(null);
+        }
+    };
 
     const runImport = () => {
         if (importing) {
@@ -184,6 +308,7 @@ export default function Migrate() {
 
         if (!csvFile) {
             setLoadError('Please choose a .csv file before importing.');
+            pushToast('error', 'Choose a CSV file first before importing.');
             setImporting(false);
             return;
         }
@@ -209,11 +334,18 @@ export default function Migrate() {
                         ? 'CSV accepted and queued for Python processing.'
                         : 'CSV archived as rejected due to header mismatch.',
                 );
+                pushToast(
+                    row.queued ? 'success' : 'error',
+                    row.queued
+                        ? 'Import accepted and queued for processing.'
+                        : 'Import saved but rejected due to header mismatch.',
+                );
                 setModalOpen(false);
                 setCsvFile(null);
             })
             .catch(() => {
                 setLoadError('Failed to import CSV archive. Please check input and try again.');
+                pushToast('error', 'Import failed. Please validate your CSV and try again.');
             })
             .finally(() => {
                 setImporting(false);
@@ -223,6 +355,7 @@ export default function Migrate() {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Migrate" />
+            <DashToastStack toasts={toasts} />
             <div className="flex h-full flex-1 flex-col gap-5 overflow-x-auto p-4 sm:p-6">
                 {loadError && (
                     <section className="rounded-xl border border-[#BF1D1D]/55 bg-[#692121]/35 px-4 py-3 text-sm text-[#FFF4D7]">
@@ -243,17 +376,25 @@ export default function Migrate() {
                         <button
                             type="button"
                             onClick={() => setModalOpen(true)}
-                            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm text-[#FFF4D7] [background:linear-gradient(45deg,#BF1D1D,#692121)] transition hover:brightness-110"
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#BF1D1D]/45 px-4 py-2 text-sm text-[#FFF4D7] [background:linear-gradient(45deg,#BF1D1D,#692121)] transition hover:brightness-110"
                         >
                             <Upload className="h-4 w-4" />
                             Open Import Modal
                         </button>
                         <button
                             type="button"
-                            className="inline-flex items-center gap-2 rounded-lg border border-[#E4BEB9]/35 px-4 py-2 text-sm text-[#FFF4D7] transition hover:border-[#E4BEB9]/55"
+                            onClick={() => {
+                                void exportArchive();
+                            }}
+                            disabled={exportingArchiveId === -1}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E4BEB9]/35 px-4 py-2 text-sm text-[#FFF4D7] transition hover:border-[#E4BEB9]/55 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                            <Download className="h-4 w-4" />
-                            Export Current Dataset
+                            {exportingArchiveId === -1 ? (
+                                <LoaderCircle className="h-4 w-4 animate-spin" />
+                            ) : (
+                                <Download className="h-4 w-4" />
+                            )}
+                            {exportingArchiveId === -1 ? 'Exporting' : 'Export Current Dataset'}
                         </button>
                     </div>
                 </section>
@@ -318,6 +459,23 @@ export default function Migrate() {
                                                 {item.status}
                                             </span>
                                         </div>
+                                        <div className="mt-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    void exportArchive(Number(item.id));
+                                                }}
+                                                disabled={exportingArchiveId === Number(item.id)}
+                                                className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E4BEB9]/35 px-2 py-1 text-[11px] text-[#FFF4D7] transition hover:border-[#F5BB78]/55 disabled:cursor-not-allowed disabled:opacity-60"
+                                            >
+                                                {exportingArchiveId === Number(item.id) ? (
+                                                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                                                ) : (
+                                                    <Download className="h-3.5 w-3.5" />
+                                                )}
+                                                Download CSV
+                                            </button>
+                                        </div>
                                     </div>
                                 ))
                             ) : (
@@ -362,26 +520,78 @@ export default function Migrate() {
 
                                         try {
                                             const text = await selected.text();
-                                            const lines = text
-                                                .split(/\r?\n/)
-                                                .map((line) => line.trim())
-                                                .filter((line) => line.length > 0);
+                                            const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
 
                                             if (lines.length > 0) {
-                                                const headers = lines[0]
-                                                    .split(',')
-                                                    .map((value) => value.trim())
-                                                    .filter(Boolean);
+                                                const delimiter = detectDelimiter(lines[0]);
+                                                const headers = parseDelimitedLine(lines[0], delimiter).filter(Boolean);
 
-                                                setHeaderInput(headers.join(','));
-                                                setMockRows(String(Math.max(0, lines.length - 1)));
+                                                const dataRows = lines
+                                                    .slice(1)
+                                                    .map((line) => parseDelimitedLine(line, delimiter).map((value) => value.trim()));
+                                                const rowTotal = Math.max(0, dataRows.length);
+
+                                                const requiredIndices = headers
+                                                    .map((header, index) => ({ header: header.toLowerCase(), index }))
+                                                    .filter((entry) =>
+                                                        [
+                                                            'display name',
+                                                            'user principal name',
+                                                            'first name',
+                                                            'last name',
+                                                            'licenses',
+                                                        ].includes(entry.header),
+                                                    )
+                                                    .map((entry) => entry.index);
+
+                                                const departmentIndex = headers.findIndex(
+                                                    (header) => header.toLowerCase() === 'department',
+                                                );
+
+                                                const knownDepartmentValues = new Set([
+                                                    'college department',
+                                                    'college',
+                                                    'senior high school',
+                                                    'senior high school department',
+                                                    'junior high school',
+                                                    'jhs',
+                                                    'grade school',
+                                                    'grade school department',
+                                                ]);
+
+                                                let completedRows = 0;
+                                                let consistentDepartments = 0;
+
+                                                for (const row of dataRows) {
+                                                    const isComplete = requiredIndices.every((i) => (row[i] ?? '').trim() !== '');
+                                                    if (isComplete) {
+                                                        completedRows += 1;
+                                                    }
+
+                                                    const department = departmentIndex >= 0 ? (row[departmentIndex] ?? '').toLowerCase() : '';
+                                                    if (department && knownDepartmentValues.has(department)) {
+                                                        consistentDepartments += 1;
+                                                    }
+                                                }
+
+                                                setPreviewMetrics({
+                                                    rowCount: rowTotal,
+                                                    departmentConsistency:
+                                                        rowTotal > 0 ? Number(((consistentDepartments / rowTotal) * 100).toFixed(2)) : 0,
+                                                    missingFieldCompletion:
+                                                        rowTotal > 0 ? Number(((completedRows / rowTotal) * 100).toFixed(2)) : 0,
+                                                });
+
+                                                setHeaderInput(headers.join(', '));
+                                                setMockRows(String(rowTotal));
                                             }
                                         } catch {
                                             setLoadError('Unable to inspect CSV in browser. Import can still continue with backend checks.');
+                                            pushToast('info', 'CSV preview could not be parsed in browser, backend validation will still run.');
                                         }
                                     }
                                 }}
-                                className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none"
+                                className="w-full cursor-pointer rounded-lg border border-dashed border-[#E4BEB9]/55 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none transition hover:border-[#F5BB78]/60"
                             />
                         </label>
 
@@ -399,7 +609,16 @@ export default function Migrate() {
                             <span className="mb-1 block text-xs uppercase tracking-[0.08em] text-[#E4BEB9]">Row count</span>
                             <input
                                 value={mockRows}
-                                onChange={(event) => setMockRows(event.target.value)}
+                                onChange={(event) => {
+                                    const value = event.target.value;
+                                    setMockRows(value);
+
+                                    const numeric = Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
+                                    setPreviewMetrics((prev) => ({
+                                        ...prev,
+                                        rowCount: numeric,
+                                    }));
+                                }}
                                 className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none"
                             />
                         </label>
@@ -424,7 +643,7 @@ export default function Migrate() {
                         <button
                             type="button"
                             onClick={() => setModalOpen(false)}
-                            className="rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-sm text-[#E4BEB9]"
+                            className="cursor-pointer rounded-lg border border-[#E4BEB9]/35 px-3 py-2 text-sm text-[#E4BEB9]"
                         >
                             Close
                         </button>
@@ -448,6 +667,7 @@ export default function Migrate() {
                         type="checkbox"
                         checked={simulateInvalidHeader}
                         onChange={(event) => setSimulateInvalidHeader(event.target.checked)}
+                        className="cursor-pointer"
                     />
                 </label>
                 <label className="flex items-center justify-between gap-3">
@@ -456,6 +676,7 @@ export default function Migrate() {
                         type="checkbox"
                         checked={simulateEmptyArchive}
                         onChange={(event) => setSimulateEmptyArchive(event.target.checked)}
+                        className="cursor-pointer"
                     />
                 </label>
             </DevToolOverlay>

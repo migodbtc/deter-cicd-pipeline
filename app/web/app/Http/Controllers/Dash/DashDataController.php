@@ -12,9 +12,98 @@ use App\Models\SanitizeOperationRun;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DashDataController extends Controller
 {
+    public function exportArchive(Request $request): StreamedResponse
+    {
+        $archiveId = $request->integer('archive_id');
+
+        $archive = $archiveId
+            ? CsvArchive::query()->find($archiveId)
+            : CsvArchive::query()->where('validation_status', 'accepted')->latest('created_at')->first();
+
+        if (! $archive) {
+            abort(404, 'No archive available for export.');
+        }
+
+        $records = AccountRecord::query()
+            ->where('csv_archive_id', $archive->id)
+            ->orderBy('display_name')
+            ->get([
+                'display_name',
+                'user_principal_name',
+                'first_name',
+                'last_name',
+                'title',
+                'department',
+                'licenses',
+                'password',
+            ]);
+
+        $headers = config('pccnet.expected_csv_columns', [
+            'Display name',
+            'User principal name',
+            'First name',
+            'Last name',
+            'Title',
+            'Department',
+            'Licenses',
+            'Password',
+        ]);
+
+        if ($records->isEmpty() && $archive->storage_path && Storage::exists($archive->storage_path)) {
+            $originalName = pathinfo($archive->file_name ?? ('archive-'.$archive->id.'.csv'), PATHINFO_BASENAME);
+            $filename = 'export-archive-'.$archive->id.'-raw-'.$originalName;
+
+            return response()->streamDownload(function () use ($archive) {
+                $stream = Storage::readStream($archive->storage_path);
+                if ($stream === false) {
+                    return;
+                }
+
+                fpassthru($stream);
+
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }, $filename, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Cache-Control' => 'no-store, no-cache, must-revalidate',
+            ]);
+        }
+
+        $filename = 'export-archive-'.$archive->id.'-'.now()->format('Ymd_His').'.csv';
+
+        return response()->streamDownload(function () use ($records, $headers) {
+            $stream = fopen('php://output', 'w');
+            if ($stream === false) {
+                return;
+            }
+
+            fputcsv($stream, $headers);
+
+            foreach ($records as $record) {
+                fputcsv($stream, [
+                    $record->display_name,
+                    $record->user_principal_name,
+                    $record->first_name,
+                    $record->last_name,
+                    $record->title,
+                    $record->department,
+                    $record->licenses,
+                    $record->password,
+                ]);
+            }
+
+            fclose($stream);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
     public function importArchive(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -25,21 +114,8 @@ class DashDataController extends Controller
         $fileName = $file->getClientOriginalName();
         $path = $file->storeAs('archives', now()->format('Ymd_His_').$fileName);
 
-        $rows = file(Storage::path($path), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
         $headerColumns = [];
-
-        if ($rows !== []) {
-            $headerColumns = str_getcsv($rows[0]);
-            $headerColumns = array_map(static fn ($value) => trim((string) $value), $headerColumns);
-        }
-
-        $expectedColumns = config('pccnet.expected_csv_columns', []);
-        $normalizedExpected = array_map(static fn ($value) => mb_strtolower(trim((string) $value)), $expectedColumns);
-        $normalizedHeader = array_map(static fn ($value) => mb_strtolower(trim((string) $value)), $headerColumns);
-
-        $headerValid = $normalizedExpected === $normalizedHeader;
-        $rowCount = max(0, count($rows) - 1);
-
+        $rowCount = 0;
         $filledRows = 0;
         $departmentConsistentRows = 0;
         $knownDepartments = [
@@ -49,12 +125,29 @@ class DashDataController extends Controller
             'grade school', 'grade school department',
         ];
 
-        if ($rowCount > 0 && $headerColumns !== []) {
-            $departmentIndex = array_search('Department', $headerColumns, true);
+        $csvPath = Storage::path($path);
+        $handle = fopen($csvPath, 'rb');
 
-            foreach (array_slice($rows, 1) as $line) {
-                $columns = str_getcsv($line);
-                if (count($columns) !== count($headerColumns)) {
+        if ($handle !== false) {
+            $firstLine = fgets($handle);
+            $delimiter = $this->detectDelimiter((string) $firstLine);
+
+            if ($firstLine !== false) {
+                $headerColumns = $this->parseDelimitedLine($firstLine, $delimiter);
+            }
+
+            $normalizedHeader = array_map(fn ($value) => $this->normalizeHeaderColumn($value), $headerColumns);
+            $departmentIndex = array_search($this->normalizeHeaderColumn('Department'), $normalizedHeader, true);
+
+            while (($line = fgets($handle)) !== false) {
+                if (trim($line) === '') {
+                    continue;
+                }
+
+                $rowCount++;
+                $columns = $this->parseDelimitedLine($line, $delimiter);
+
+                if ($headerColumns === [] || count($columns) !== count($headerColumns)) {
                     continue;
                 }
 
@@ -77,7 +170,15 @@ class DashDataController extends Controller
                     }
                 }
             }
+
+            fclose($handle);
         }
+
+        $expectedColumns = config('pccnet.expected_csv_columns', []);
+        $normalizedExpected = array_map(fn ($value) => $this->normalizeHeaderColumn((string) $value), $expectedColumns);
+        $normalizedHeader = array_map(fn ($value) => $this->normalizeHeaderColumn((string) $value), $headerColumns);
+
+        $headerValid = $normalizedExpected === $normalizedHeader;
 
         $missingFieldCompletion = $rowCount > 0 ? round(($filledRows / $rowCount) * 100, 2) : 0.0;
         $departmentConsistency = $rowCount > 0 ? round(($departmentConsistentRows / $rowCount) * 100, 2) : 0.0;
@@ -340,5 +441,45 @@ class DashDataController extends Controller
         return response()->json(
             $query->latest('occurred_at')->paginate($perPage)->withQueryString()
         );
+    }
+
+    private function detectDelimiter(string $line): string
+    {
+        $sample = trim($line);
+        if ($sample === '') {
+            return ',';
+        }
+
+        $candidates = [',', "\t", ';'];
+        $bestDelimiter = ',';
+        $bestScore = -1;
+
+        foreach ($candidates as $candidate) {
+            $score = substr_count($sample, $candidate);
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestDelimiter = $candidate;
+            }
+        }
+
+        return $bestDelimiter;
+    }
+
+    private function parseDelimitedLine(string $line, string $delimiter): array
+    {
+        $clean = str_starts_with($line, "\xEF\xBB\xBF") ? substr($line, 3) : $line;
+
+        return array_map(
+            static fn ($value) => trim((string) $value),
+            str_getcsv($clean, $delimiter)
+        );
+    }
+
+    private function normalizeHeaderColumn(string $value): string
+    {
+        $clean = str_replace("\xEF\xBB\xBF", '', $value);
+        $clean = mb_strtolower(trim($clean));
+
+        return (string) preg_replace('/\s+/', ' ', $clean);
     }
 }

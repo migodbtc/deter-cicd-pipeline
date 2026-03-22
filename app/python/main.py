@@ -28,6 +28,11 @@ EXPECTED_HEADERS = [
 	'Password',
 ]
 
+
+def normalize_header_name(value: str) -> str:
+	clean = str(value).replace('\ufeff', '').strip().lower()
+	return ' '.join(clean.split())
+
 DEPARTMENT_CODE_MAP = {
 	'college department': 'COL',
 	'college': 'COL',
@@ -120,13 +125,33 @@ def normalize_text_series(series: pd.Series) -> pd.Series:
 
 
 def validate_headers(df: pd.DataFrame) -> bool:
-	normalized_actual = [str(col).strip().lower() for col in df.columns]
-	normalized_expected = [col.strip().lower() for col in EXPECTED_HEADERS]
+	normalized_actual = [normalize_header_name(str(col)) for col in df.columns]
+	normalized_expected = [normalize_header_name(col) for col in EXPECTED_HEADERS]
 	return normalized_actual == normalized_expected
 
 
 def build_dataframe(csv_file: Path) -> pd.DataFrame:
-	df = pd.read_csv(csv_file, dtype=str, keep_default_na=False)
+	df = pd.read_csv(
+		csv_file,
+		dtype=str,
+		keep_default_na=False,
+		sep=None,
+		engine='python',
+		encoding='utf-8-sig',
+	)
+
+	rename_map: dict[str, str] = {}
+	normalized_actual = [normalize_header_name(str(col)) for col in df.columns]
+
+	for expected in EXPECTED_HEADERS:
+		normalized_expected = normalize_header_name(expected)
+		if normalized_expected in normalized_actual:
+			index = normalized_actual.index(normalized_expected)
+			rename_map[str(df.columns[index])] = expected
+
+	if rename_map:
+		df = df.rename(columns=rename_map)
+
 	for column in df.columns:
 		df[column] = normalize_text_series(df[column])
 	return df

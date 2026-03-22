@@ -56,13 +56,22 @@ FROM composer-builder AS runtime
 
 WORKDIR /var/www/html
 
+COPY app/python /var/www/python
+
 # Install nginx, supervisor, and required PHP extensions for runtime
 RUN apt-get update && apt-get install -y \
-    nginx supervisor \
+    nginx supervisor python3 python3-venv libgomp1 \
     libpng-dev libonig-dev libxml2-dev libzip-dev \
     && docker-php-ext-install pdo pdo_mysql mbstring exif pcntl bcmath gd zip \
     && pecl install redis && docker-php-ext-enable redis \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m venv /opt/python-worker \
+    && /opt/python-worker/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/python-worker/bin/pip install --no-cache-dir -r /var/www/python/requirements.txt
+
+ENV PYTHON_BIN=/opt/python-worker/bin/python
+ENV PYTHON_WORKER_SCRIPT=/var/www/python/main.py
 
 # Copy frontend build assets
 COPY --from=frontend-builder /var/www/html/public/build /var/www/html/public/build

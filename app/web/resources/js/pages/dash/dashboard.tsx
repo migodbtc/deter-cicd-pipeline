@@ -112,16 +112,16 @@ export default function Dashboard() {
                         </p>
 
                         <div className="mt-4 grid gap-2 text-left sm:grid-cols-2">
-                            <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            <div className="rounded-lg border border-[#F5BB78]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
                                 Accounts: <span className="text-[#FFF4D7]">{stats.accounts}</span>
                             </div>
-                            <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            <div className="rounded-lg border border-[#F5BB78]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
                                 Pending approvals: <span className="text-[#FFF4D7]">{stats.pendingPermissions}</span>
                             </div>
-                            <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            <div className="rounded-lg border border-[#F5BB78]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
                                 Archived CSVs: <span className="text-[#FFF4D7]">{stats.archives}</span>
                             </div>
-                            <div className="rounded-lg bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
+                            <div className="rounded-lg border border-[#F5BB78]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#E4BEB9]">
                                 Sanitize runs: <span className="text-[#FFF4D7]">{stats.sanitizeRuns}</span>
                             </div>
                         </div>

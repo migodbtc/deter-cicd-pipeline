@@ -19,7 +19,12 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
-import { buildCleaningRules, collectCleaningTelemetry, type CleaningRule } from '@/features/dash/sanitize-rules';
+import {
+    buildCleaningRules,
+    collectCleaningTelemetry,
+    type CleaningRule,
+    type CleaningTelemetryRow,
+} from '@/features/dash/sanitize-rules';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -39,6 +44,15 @@ type ArchiveApi = {
     id: number;
 };
 
+type AccountTelemetryApi = {
+    display_name: string | null;
+    first_name: string | null;
+    last_name: string | null;
+    title: string | null;
+    department: string | null;
+    licenses: string | null;
+};
+
 export default function Sanitize() {
     const [simulateNoData, setSimulateNoData] = useState(false);
     const [simulateAlreadyClean, setSimulateAlreadyClean] = useState(false);
@@ -47,6 +61,7 @@ export default function Sanitize() {
     const [lastRunStatus, setLastRunStatus] = useState<string>('none');
     const [loadingDb, setLoadingDb] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [telemetryRows, setTelemetryRows] = useState<CleaningTelemetryRow[]>([]);
 
     const [selectedRules, setSelectedRules] = useState<Record<string, boolean>>({
         nameCasing: true,
@@ -79,8 +94,9 @@ export default function Sanitize() {
         Promise.all([
             fetchDashPage<ArchiveApi>('/dash/data/archives', { per_page: 1 }),
             fetchDashPage<SanitizeRunApi>('/dash/data/sanitize-runs', { per_page: 200 }),
+            fetchDashPage<AccountTelemetryApi>('/dash/data/accounts', { per_page: 1000 }),
         ])
-            .then(([archives, runs]) => {
+            .then(([archives, runs, accounts]) => {
                 if (cancelled) {
                     return;
                 }
@@ -88,6 +104,16 @@ export default function Sanitize() {
                 setHasDbData(archives.total > 0);
                 setDbRunCount(runs.total);
                 setLastRunStatus(runs.data[0]?.status ?? 'none');
+                setTelemetryRows(
+                    accounts.data.map((row) => ({
+                        displayName: row.display_name ?? '',
+                        firstName: row.first_name ?? '',
+                        lastName: row.last_name ?? '',
+                        title: row.title ?? '',
+                        department: row.department ?? '',
+                        licenses: row.licenses ?? '',
+                    })),
+                );
                 setLoadingDb(false);
             })
             .catch(() => {
@@ -98,6 +124,7 @@ export default function Sanitize() {
                 setHasDbData(false);
                 setDbRunCount(0);
                 setLastRunStatus('unknown');
+                setTelemetryRows([]);
                 setLoadError('Failed to load sanitize operation data from the database.');
                 setLoadingDb(false);
             });
@@ -108,7 +135,7 @@ export default function Sanitize() {
     }, []);
 
     const hasData = !simulateNoData && hasDbData;
-    const cleaningTelemetry = useMemo(() => collectCleaningTelemetry(), []);
+    const cleaningTelemetry = useMemo(() => collectCleaningTelemetry(telemetryRows), [telemetryRows]);
 
     const cleaningRules: CleaningRule[] = useMemo(
         () => buildCleaningRules(simulateAlreadyClean, cleaningTelemetry),

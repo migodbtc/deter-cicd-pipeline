@@ -21,6 +21,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('accounts', [DashDataController::class, 'accounts'])->name('accounts');
         Route::get('permissions', [DashDataController::class, 'permissions'])->name('permissions');
         Route::get('archives', [DashDataController::class, 'archives'])->name('archives');
+        Route::get('archives/export', [DashDataController::class, 'exportArchive'])->name('archives.export');
         Route::get('sanitize-runs', [DashDataController::class, 'sanitizeRuns'])->name('sanitize-runs');
         Route::get('risky-signins', [DashDataController::class, 'riskySignins'])->name('risky-signins');
         Route::post('archives/import', [DashDataController::class, 'importArchive'])->name('archives.import');
