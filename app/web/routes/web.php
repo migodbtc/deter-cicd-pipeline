@@ -16,6 +16,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dash/migrate', 'dash/migrate')->name('dash.migrate');
 
     Route::prefix('dash/data')->name('dash.data.')->group(function () {
+        Route::get('csv-schema', [DashDataController::class, 'csvSchema'])->name('csv-schema');
+        Route::get('analytics-summary', [DashDataController::class, 'analyticsSummary'])->name('analytics-summary');
         Route::get('accounts', [DashDataController::class, 'accounts'])->name('accounts');
         Route::get('permissions', [DashDataController::class, 'permissions'])->name('permissions');
         Route::get('archives', [DashDataController::class, 'archives'])->name('archives');

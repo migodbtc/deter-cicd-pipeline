@@ -44,6 +44,9 @@ type CsvArchiveApi = {
     uploader?: {
         name: string;
     } | null;
+    department_consistency?: number;
+    missing_field_completion?: number;
+    queued?: boolean;
 };
 
 function formatDateTime(value: string | null): string {
@@ -69,15 +72,18 @@ function formatFileSize(bytes: number | null): string {
 export default function Migrate() {
     const [archive, setArchive] = useState<ArchiveItem[]>([]);
     const [modalOpen, setModalOpen] = useState(false);
+    const [expectedHeaders, setExpectedHeaders] = useState<string[]>(expectedCsvColumns);
     const [headerInput, setHeaderInput] = useState(expectedCsvColumns.join(','));
     const [mockRows, setMockRows] = useState('120');
     const [fileNameInput, setFileNameInput] = useState('pccnet-import-draft.csv');
+    const [csvFile, setCsvFile] = useState<File | null>(null);
 
     const [simulateInvalidHeader, setSimulateInvalidHeader] = useState(false);
     const [simulateEmptyArchive, setSimulateEmptyArchive] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [importing, setImporting] = useState(false);
+    const [queueMessage, setQueueMessage] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -114,6 +120,28 @@ export default function Migrate() {
                 setIsLoading(false);
             });
 
+        fetch('/dash/data/csv-schema', {
+            headers: { Accept: 'application/json' },
+        })
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error('Failed to fetch csv schema');
+                }
+
+                return response.json() as Promise<{ expected_columns?: string[] }>;
+            })
+            .then((payload) => {
+                if (cancelled || !Array.isArray(payload.expected_columns) || payload.expected_columns.length === 0) {
+                    return;
+                }
+
+                setExpectedHeaders(payload.expected_columns);
+                setHeaderInput(payload.expected_columns.join(','));
+            })
+            .catch(() => {
+                // Keep local fallback schema from mock data.
+            });
+
         return () => {
             cancelled = true;
         };
@@ -133,14 +161,14 @@ export default function Migrate() {
     }, [headerInput, simulateInvalidHeader]);
 
     const isHeaderValid = useMemo(() => {
-        if (parsedHeader.length !== expectedCsvColumns.length) {
+        if (parsedHeader.length !== expectedHeaders.length) {
             return false;
         }
 
-        return expectedCsvColumns.every((column, index) => {
+        return expectedHeaders.every((column, index) => {
             return parsedHeader[index]?.toLowerCase() === column.toLowerCase();
         });
-    }, [parsedHeader]);
+    }, [expectedHeaders, parsedHeader]);
 
     const rowCount = Number.isFinite(Number(mockRows)) ? Math.max(0, Number(mockRows)) : 0;
     const deptConsistency = Math.min(100, Math.max(0, 68 + Math.round(rowCount / 30)));
@@ -152,18 +180,18 @@ export default function Migrate() {
         }
 
         setImporting(true);
+        setQueueMessage(null);
 
-        mutateDashData<CsvArchiveApi, {
-            file_name: string;
-            row_count: number;
-            header_columns: string[];
-            validation_status: 'accepted' | 'rejected';
-        }>('/dash/data/archives/import', 'POST', {
-            file_name: fileNameInput.trim() || 'untitled-import.csv',
-            row_count: rowCount,
-            header_columns: parsedHeader,
-            validation_status: isHeaderValid ? 'accepted' : 'rejected',
-        })
+        if (!csvFile) {
+            setLoadError('Please choose a .csv file before importing.');
+            setImporting(false);
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('csv_file', csvFile);
+
+        mutateDashData<CsvArchiveApi, FormData>('/dash/data/archives/import', 'POST', formData)
             .then((row) => {
                 const next: ArchiveItem = {
                     id: row.id,
@@ -176,7 +204,13 @@ export default function Migrate() {
                 };
 
                 setArchive((prev) => [next, ...prev]);
+                setQueueMessage(
+                    row.queued
+                        ? 'CSV accepted and queued for Python processing.'
+                        : 'CSV archived as rejected due to header mismatch.',
+                );
                 setModalOpen(false);
+                setCsvFile(null);
             })
             .catch(() => {
                 setLoadError('Failed to import CSV archive. Please check input and try again.');
@@ -193,6 +227,11 @@ export default function Migrate() {
                 {loadError && (
                     <section className="rounded-xl border border-[#BF1D1D]/55 bg-[#692121]/35 px-4 py-3 text-sm text-[#FFF4D7]">
                         {loadError}
+                    </section>
+                )}
+                {queueMessage && (
+                    <section className="rounded-xl border border-[#5BA35B]/55 bg-[#17311E]/45 px-4 py-3 text-sm text-[#B8E4BD]">
+                        {queueMessage}
                     </section>
                 )}
                 <section className="rounded-2xl border border-[#E4BEB9]/20 bg-[#353436]/28 p-6 backdrop-blur-[15px] sm:p-7">
@@ -236,7 +275,7 @@ export default function Migrate() {
                         <div className="mt-4 rounded-xl border border-[#E4BEB9]/20 bg-[#1F1F22]/30 p-4">
                             <p className="text-xs uppercase tracking-[0.09em] text-[#E4BEB9]">Expected CSV columns</p>
                             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#FFF4D7]">
-                                {expectedCsvColumns.map((column) => (
+                                {expectedHeaders.map((column) => (
                                     <li key={column}>{column}</li>
                                 ))}
                             </ul>
@@ -306,6 +345,42 @@ export default function Migrate() {
                             <input
                                 value={fileNameInput}
                                 onChange={(event) => setFileNameInput(event.target.value)}
+                                className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none"
+                            />
+                        </label>
+
+                        <label className="block">
+                            <span className="mb-1 block text-xs uppercase tracking-[0.08em] text-[#E4BEB9]">CSV file</span>
+                            <input
+                                type="file"
+                                accept=".csv,text/csv"
+                                onChange={async (event) => {
+                                    const selected = event.target.files?.[0] ?? null;
+                                    setCsvFile(selected);
+                                    if (selected) {
+                                        setFileNameInput(selected.name);
+
+                                        try {
+                                            const text = await selected.text();
+                                            const lines = text
+                                                .split(/\r?\n/)
+                                                .map((line) => line.trim())
+                                                .filter((line) => line.length > 0);
+
+                                            if (lines.length > 0) {
+                                                const headers = lines[0]
+                                                    .split(',')
+                                                    .map((value) => value.trim())
+                                                    .filter(Boolean);
+
+                                                setHeaderInput(headers.join(','));
+                                                setMockRows(String(Math.max(0, lines.length - 1)));
+                                            }
+                                        } catch {
+                                            setLoadError('Unable to inspect CSV in browser. Import can still continue with backend checks.');
+                                        }
+                                    }
+                                }}
                                 className="w-full rounded-lg border border-[#E4BEB9]/30 bg-[#1F1F22]/45 px-3 py-2 text-sm text-[#FFF4D7] outline-none"
                             />
                         </label>

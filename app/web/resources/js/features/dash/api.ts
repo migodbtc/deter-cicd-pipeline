@@ -46,20 +46,28 @@ function getCsrfToken(): string {
     return token ?? '';
 }
 
-export async function mutateDashData<TResponse, TBody extends Record<string, unknown> | undefined = undefined>(
+type MutationBody = Record<string, unknown> | FormData | undefined;
+
+export async function mutateDashData<TResponse, TBody extends MutationBody = undefined>(
     path: string,
     method: 'POST' | 'PATCH',
     body?: TBody,
 ): Promise<TResponse> {
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+
     const response = await fetch(path, {
         method,
         headers: {
             Accept: 'application/json',
-            'Content-Type': 'application/json',
             'X-CSRF-TOKEN': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest',
+            ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         },
-        body: body ? JSON.stringify(body) : undefined,
+        body: body
+            ? isFormData
+                ? body
+                : JSON.stringify(body)
+            : undefined,
     });
 
     if (!response.ok) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dash;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessCsvArchiveJob;
 use App\Models\AccountRecord;
 use App\Models\CsvArchive;
 use App\Models\PermissionRequest;
@@ -10,41 +11,161 @@ use App\Models\RiskySigninEvent;
 use App\Models\SanitizeOperationRun;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Storage;
 
 class DashDataController extends Controller
 {
     public function importArchive(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'file_name' => ['required', 'string', 'max:255'],
-            'row_count' => ['required', 'integer', 'min:0'],
-            'header_columns' => ['required', 'array', 'min:1'],
-            'header_columns.*' => ['required', 'string', 'max:255'],
-            'validation_status' => ['required', Rule::in(['accepted', 'rejected'])],
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:51200'],
         ]);
 
-        $fileName = $validated['file_name'];
-        $rowCount = (int) $validated['row_count'];
-        $headerColumns = $validated['header_columns'];
-        $validationStatus = $validated['validation_status'];
+        $file = $validated['csv_file'];
+        $fileName = $file->getClientOriginalName();
+        $path = $file->storeAs('archives', now()->format('Ymd_His_').$fileName);
+
+        $rows = file(Storage::path($path), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $headerColumns = [];
+
+        if ($rows !== []) {
+            $headerColumns = str_getcsv($rows[0]);
+            $headerColumns = array_map(static fn ($value) => trim((string) $value), $headerColumns);
+        }
+
+        $expectedColumns = config('pccnet.expected_csv_columns', []);
+        $normalizedExpected = array_map(static fn ($value) => mb_strtolower(trim((string) $value)), $expectedColumns);
+        $normalizedHeader = array_map(static fn ($value) => mb_strtolower(trim((string) $value)), $headerColumns);
+
+        $headerValid = $normalizedExpected === $normalizedHeader;
+        $rowCount = max(0, count($rows) - 1);
+
+        $filledRows = 0;
+        $departmentConsistentRows = 0;
+        $knownDepartments = [
+            'college department', 'college',
+            'senior high school', 'senior high school department',
+            'junior high school', 'jhs',
+            'grade school', 'grade school department',
+        ];
+
+        if ($rowCount > 0 && $headerColumns !== []) {
+            $departmentIndex = array_search('Department', $headerColumns, true);
+
+            foreach (array_slice($rows, 1) as $line) {
+                $columns = str_getcsv($line);
+                if (count($columns) !== count($headerColumns)) {
+                    continue;
+                }
+
+                $allFilled = true;
+                foreach ($columns as $column) {
+                    if (trim((string) $column) === '') {
+                        $allFilled = false;
+                        break;
+                    }
+                }
+
+                if ($allFilled) {
+                    $filledRows++;
+                }
+
+                if ($departmentIndex !== false && isset($columns[$departmentIndex])) {
+                    $departmentValue = mb_strtolower(trim((string) $columns[$departmentIndex]));
+                    if ($departmentValue !== '' && in_array($departmentValue, $knownDepartments, true)) {
+                        $departmentConsistentRows++;
+                    }
+                }
+            }
+        }
+
+        $missingFieldCompletion = $rowCount > 0 ? round(($filledRows / $rowCount) * 100, 2) : 0.0;
+        $departmentConsistency = $rowCount > 0 ? round(($departmentConsistentRows / $rowCount) * 100, 2) : 0.0;
+        $validationStatus = $headerValid ? 'accepted' : 'rejected';
 
         $archive = CsvArchive::query()->create([
             'uploaded_by_user_id' => $request->user()?->id,
             'file_name' => $fileName,
-            'file_hash' => hash('sha256', $fileName.'|'.$rowCount.'|'.microtime(true)),
-            'file_size_bytes' => max(1024, $rowCount * 128),
+            'file_hash' => hash_file('sha256', Storage::path($path)),
+            'file_size_bytes' => $file->getSize(),
             'row_count' => $rowCount,
             'header_columns' => $headerColumns,
             'validation_status' => $validationStatus,
             'validation_notes' => $validationStatus === 'accepted'
-                ? 'Header validated from dashboard import flow.'
+                ? 'Header validated. Queued for Python processing.'
                 : 'Header mismatch from dashboard import flow.',
-            'storage_path' => 'archives/'.$fileName,
+            'storage_path' => $path,
             'imported_at' => now(),
         ]);
 
-        return response()->json($archive, 201);
+        if ($validationStatus === 'accepted') {
+            ProcessCsvArchiveJob::dispatch($archive->id);
+        }
+
+        return response()->json([
+            ...$archive->toArray(),
+            'department_consistency' => $departmentConsistency,
+            'missing_field_completion' => $missingFieldCompletion,
+            'queued' => $validationStatus === 'accepted',
+        ], 201);
+    }
+
+    public function csvSchema(): JsonResponse
+    {
+        return response()->json([
+            'expected_columns' => config('pccnet.expected_csv_columns', []),
+        ]);
+    }
+
+    public function analyticsSummary(): JsonResponse
+    {
+        $latestArchive = CsvArchive::query()
+            ->where('validation_status', 'accepted')
+            ->latest('created_at')
+            ->first();
+
+        $fallback = [
+            'archive_id' => $latestArchive?->id,
+            'total_accounts' => AccountRecord::query()->count(),
+            'risky_accounts' => AccountRecord::query()->where('risk_flag', true)->count(),
+            'duplicate_accounts' => AccountRecord::query()->where('is_duplicate', true)->count(),
+            'a3_ratio' => 0,
+            'predicted_next_cycle_risky' => 0,
+            'source' => 'fallback',
+        ];
+
+        if (! $latestArchive) {
+            return response()->json($fallback);
+        }
+
+        $analyticsPath = 'analytics/archive_'.$latestArchive->id.'_summary.json';
+
+        if (! Storage::exists($analyticsPath)) {
+            $total = AccountRecord::query()->where('csv_archive_id', $latestArchive->id)->count();
+            $a3 = AccountRecord::query()
+                ->where('csv_archive_id', $latestArchive->id)
+                ->where('licenses', 'like', '%A3%')
+                ->count();
+
+            return response()->json([
+                ...$fallback,
+                'archive_id' => $latestArchive->id,
+                'a3_ratio' => $total > 0 ? round(($a3 / $total) * 100, 2) : 0,
+            ]);
+        }
+
+        $content = Storage::get($analyticsPath);
+        $decoded = json_decode($content, true);
+
+        if (! is_array($decoded)) {
+            return response()->json($fallback);
+        }
+
+        return response()->json([
+            ...$fallback,
+            ...$decoded,
+            'source' => 'python-worker',
+        ]);
     }
 
     public function approvePermissionRequest(Request $request, PermissionRequest $permissionRequest): JsonResponse
